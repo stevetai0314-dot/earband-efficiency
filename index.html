@@ -12,10 +12,13 @@
 
   #sticky-top { position: sticky; top: 0; z-index: 100; background: #fff; box-shadow: 0 2px 8px rgba(0,0,0,.15); }
   header { background: #004d40; color: #fff; padding: 10px 16px; display: flex; align-items: center; justify-content: space-between; }
-  header h1 { font-size: 16px; font-weight: 800; }
+  header h1 { font-size: 16px; font-weight: 800; line-height: 1.2; }
+  header .right { display: flex; flex-direction: column; align-items: flex-end; gap: 4px; }
+  #lang-btn { padding: 4px 10px; background: rgba(255,255,255,.15); border: 1.5px solid rgba(255,255,255,.5); border-radius: 16px; color: #fff; font-size: 13px; font-weight: 700; cursor: pointer; white-space: nowrap; }
+  #lang-btn:active { background: rgba(255,255,255,.3); }
   header .date { font-size: 12px; opacity: .85; }
   .info-bar { background: #00695c; color: rgba(255,255,255,.85); font-size: 12px; padding: 6px 16px; display: flex; gap: 8px; align-items: center; }
-  .info-bar input { border: 2px solid transparent; border-radius: 6px; padding: 4px 8px; font-weight: 700; color: #004d40; font-size: 16px; width: 170px; outline: none; }
+  .info-bar input { border: 2px solid transparent; border-radius: 6px; padding: 4px 8px; font-weight: 700; color: #004d40; font-size: 16px; flex: 1; min-width: 0; outline: none; }
   .info-bar input.need { border-color: #ff5252; background: #ffebee; }
   .info-bar .req { color: #ffab91; font-weight: 700; }
 
@@ -110,16 +113,19 @@
 </head>
 <body>
 <div id="phone">
-  <div class="demo-flag" id="demo-flag" style="display:none">示範模式：假資料，不會寫入試算表</div>
+  <div class="demo-flag" id="demo-flag" style="display:none" data-i18n="demo"></div>
   <div class="pv-bar">
     卡片 <button data-pv="card" data-v="std">標準</button><button data-pv="card" data-v="compact">精簡</button>
     　說明 <button data-pv="notice" data-v="fixed">常駐</button><button data-pv="notice" data-v="fold">可收起</button>
   </div>
   <div id="sticky-top">
-    <header><h1>耳帶機台計數登記</h1><span class="date" id="today"></span></header>
+    <header>
+      <h1 data-i18n="title"></h1>
+      <div class="right"><button id="lang-btn"></button><span class="date" id="today"></span></div>
+    </header>
     <div class="info-bar">
-      抄表人<span class="req">*</span>
-      <input id="reader" list="reader-list" placeholder="選擇或輸入姓名" autocomplete="off">
+      <span data-i18n="reader"></span><span class="req">*</span>
+      <input id="reader" list="reader-list" data-i18n-ph="readerPh" autocomplete="off">
       <datalist id="reader-list"></datalist>
     </div>
     <div class="zone-tabs" id="tabs"></div>
@@ -129,35 +135,35 @@
     </div>
   </div>
 
-  <div class="notice" id="help"><div class="notice-toggle" id="help-toggle">📋 使用說明 ▾</div><div class="notice-body">📋 輸入機台面板上的<b>計數</b>（倒數分鐘）。上次計數已自動帶入，系統會算出運轉分鐘；歸零落帶也會自動判斷。沒抄的機台留空即可。按鍵盤的「下一個」可直接跳到下一台。</div></div>
+  <div class="notice" id="help"><div class="notice-toggle" id="help-toggle" data-i18n="helpToggle"></div><div class="notice-body" data-i18n-html="help"></div></div>
   <div class="notice ok" id="draft-note" style="display:none"></div>
   <div class="notice bad" id="warn-note" style="display:none"></div>
-  <div id="loading">讀取中…</div>
+  <div id="loading" data-i18n="loading"></div>
   <div id="zones"></div>
 
   <div class="bottom-bar">
     <div class="sum" id="sum"></div>
-    <button class="submit-btn" id="submit" disabled>確認送出</button>
+    <button class="submit-btn" id="submit" disabled data-i18n="submit"></button>
   </div>
 
   <div class="modal-bg" id="confirm">
     <div class="modal">
-      <h2>確認送出</h2>
+      <h2 data-i18n="confirmTitle"></h2>
       <div class="stats" id="stats"></div>
       <div id="confirm-detail"></div>
       <div class="modal-err" id="confirm-err"></div>
       <div class="modal-btns">
-        <button class="btn-cancel" id="cancel">返回修改</button>
-        <button class="btn-ok" id="ok">送出</button>
+        <button class="btn-cancel" id="cancel" data-i18n="cancel"></button>
+        <button class="btn-ok" id="ok"></button>
       </div>
     </div>
   </div>
 
   <div class="modal-bg" id="result">
     <div class="modal">
-      <h2 style="color:#2e7d32">✅ 送出完成</h2>
+      <h2 style="color:#2e7d32" data-i18n="resultTitle"></h2>
       <div id="result-body"></div>
-      <div class="modal-btns"><button class="btn-ok" id="result-close">關閉</button></div>
+      <div class="modal-btns"><button class="btn-ok" id="result-close" data-i18n="close"></button></div>
     </div>
   </div>
 </div>
@@ -171,13 +177,114 @@ const GAS_URL = 'https://script.google.com/macros/s/AKfycbwtdhYZcFFWrNdxPGdzWHGh
 const DEMO = !GAS_URL || new URLSearchParams(location.search).has('demo');
 const DRAFT_KEY = 'earband-draft';
 const READER_KEY = 'earband-reader';
+const LANG_KEY = 'earband-lang';
 const ZONES = [];
 for (let s = 31; s <= 129; s += 14) ZONES.push([s, s + 13]);
 
 let DATA = null;      // doGet 回傳
 let inputs = {};      // 機台號 → 輸入字串
+let note = null;      // 草稿提示 { key, args }
 const $ = id => document.getElementById(id);
-const listText = a => a.slice(0, 40).join('、') + (a.length > 40 ? '…' : '');
+
+// ═════════════ 中文 / 越文 ═════════════
+const T = {
+  zh: {
+    langBtn: 'Tiếng Việt',
+    demo: '示範模式：假資料，不會寫入試算表',
+    title: '耳帶機台計數登記',
+    weekday: d => '（' + '日一二三四五六'[d] + '）',
+    reader: '抄表人', readerPh: '選擇或輸入姓名',
+    helpToggle: '📋 使用說明 ▾',
+    help: '📋 輸入機台面板上的<b>計數</b>（倒數分鐘）。上次計數已自動帶入，系統會算出運轉分鐘；歸零落帶也會自動判斷。沒抄的機台留空即可。按鍵盤的「下一個」可直接跳到下一台。',
+    loading: '讀取中…',
+    loadFail: '❌ 讀取失敗：', reload: '重新整理',
+    warnHead: '⚠ 請主管檢查試算表：',
+    noMachine: '（未裝機）',
+    lastLbl: '上次計數', nowLbl: '本次計數', runUnit: '運轉分鐘', noRecord: '無紀錄', lastShort: '上次',
+    tagChange: '今日換規格', tagFirst: '首次抄表', tagDrop: '落帶', tagErr: '請確認',
+    hintFirst: '首次抄表，下次起才算運轉分鐘',
+    hintChange: (o, n) => `舊規格 ${o} 分 ＋ 新規格 ${n} 分`,
+    hintErr: '運轉分鐘不合理（超過一天或為負），請再看一次面板；確認沒抄錯仍可以送出',
+    progress: (d, t) => `${d} / ${t} 台`,
+    sum: (d, m, a) => `已填 <b>${d}</b>　未填 <b>${m}</b>　異常 <b>${a}</b>`,
+    submit: '確認送出',
+    needReader: '請先填抄表人', noInput: '還沒有輸入任何計數',
+    confirmTitle: '確認送出', cancel: '返回修改', send: '送出', sending: '送出中…', resend: '再送一次',
+    stDone: '已填', stMissing: '未填', stAbn: '異常',
+    readerIs: '抄表人：',
+    missingHead: '未填（不會寫入）',
+    abnHead: '⚠ 數字異常（仍可送出，試算表會標「待確認」）',
+    runItem: (id, run) => `${id}（${run} 分）`,
+    sep: '、',
+    sendFail: msg => `送出失敗：${msg}。資料已暫存，請確認網路後再按一次送出。`,
+    resultTitle: '✅ 送出完成', close: '關閉',
+    resultBig: (date, r, d, t) => `${date}　抄表人 ${r}<br>今天填完 <b>${d}</b> / ${t} 台`,
+    resMissing: n => `未填 ${n} 台`, resAll: '全部填完 👍',
+    resAbn: n => `數字異常 ${n} 台（已標待確認）`,
+    resChange: n => `今日換規格 ${n} 台`,
+    draftRestored: n => `💾 已還原今天未送出的草稿（${n} 台）`,
+    sentToday: '📝 今天已送出過，已帶入送出的數字；修改後再送出會覆蓋。',
+  },
+  vi: {
+    langBtn: '中文',
+    demo: 'Chế độ thử: dữ liệu giả, không ghi vào bảng tính',
+    title: 'Ghi số đếm máy thun tai',
+    weekday: d => ' (' + ['CN', 'T2', 'T3', 'T4', 'T5', 'T6', 'T7'][d] + ')',
+    reader: 'Người ghi', readerPh: 'Chọn hoặc nhập tên',
+    helpToggle: '📋 Hướng dẫn ▾',
+    help: '📋 Nhập <b>số đếm</b> trên bảng máy (đếm ngược, đơn vị phút). Số lần trước đã tự điền, hệ thống tự tính số phút chạy và tự nhận biết khi về 0 (xuống băng). Máy chưa ghi thì để trống. Bấm phím «Tiếp» trên bàn phím để sang máy kế tiếp.',
+    loading: 'Đang tải…',
+    loadFail: '❌ Tải thất bại: ', reload: 'Tải lại',
+    warnHead: '⚠ Nhờ quản lý kiểm tra bảng tính:',
+    noMachine: ' (chưa lắp máy)',
+    lastLbl: 'Số lần trước', nowLbl: 'Số lần này', runUnit: 'Phút chạy', noRecord: 'Chưa có', lastShort: 'Lần trước',
+    tagChange: 'Đổi quy cách hôm nay', tagFirst: 'Ghi lần đầu', tagDrop: 'Xuống băng', tagErr: 'Kiểm tra lại',
+    hintFirst: 'Ghi lần đầu, từ lần sau mới tính phút chạy',
+    hintChange: (o, n) => `Quy cách cũ ${o} phút + quy cách mới ${n} phút`,
+    hintErr: 'Số phút chạy bất thường (quá 1 ngày hoặc số âm), hãy xem lại bảng máy; nếu chắc chắn đúng vẫn có thể gửi',
+    progress: (d, t) => `${d} / ${t} máy`,
+    sum: (d, m, a) => `Đã ghi <b>${d}</b>　Chưa ghi <b>${m}</b>　Bất thường <b>${a}</b>`,
+    submit: 'Xác nhận gửi',
+    needReader: 'Vui lòng nhập người ghi trước', noInput: 'Chưa nhập số đếm nào',
+    confirmTitle: 'Xác nhận gửi', cancel: 'Quay lại', send: 'Gửi', sending: 'Đang gửi…', resend: 'Gửi lại',
+    stDone: 'Đã ghi', stMissing: 'Chưa ghi', stAbn: 'Bất thường',
+    readerIs: 'Người ghi: ',
+    missingHead: 'Chưa ghi (không lưu)',
+    abnHead: '⚠ Số bất thường (vẫn gửi được, bảng tính sẽ đánh dấu «cần kiểm tra»)',
+    runItem: (id, run) => `${id} (${run} phút)`,
+    sep: ', ',
+    sendFail: msg => `Gửi thất bại: ${msg}. Dữ liệu đã lưu tạm, hãy kiểm tra mạng rồi bấm gửi lại.`,
+    resultTitle: '✅ Đã gửi xong', close: 'Đóng',
+    resultBig: (date, r, d, t) => `${date}　Người ghi ${r}<br>Hôm nay đã ghi <b>${d}</b> / ${t} máy`,
+    resMissing: n => `Chưa ghi ${n} máy`, resAll: 'Đã ghi đủ 👍',
+    resAbn: n => `Số bất thường ${n} máy (đã đánh dấu cần kiểm tra)`,
+    resChange: n => `Đổi quy cách hôm nay ${n} máy`,
+    draftRestored: n => `💾 Đã khôi phục bản nháp chưa gửi hôm nay (${n} máy)`,
+    sentToday: '📝 Hôm nay đã gửi rồi, đã điền lại số đã gửi; sửa và gửi lại sẽ ghi đè.',
+  },
+};
+let lang = localStorage.getItem(LANG_KEY) === 'vi' ? 'vi' : 'zh';
+const t = (key, ...args) => { const v = T[lang][key]; return typeof v === 'function' ? v(...args) : v; };
+const listText = a => a.slice(0, 40).join(t('sep')) + (a.length > 40 ? '…' : '');
+
+function applyLang() {
+  document.documentElement.lang = lang === 'vi' ? 'vi' : 'zh-TW';
+  document.title = t('title');
+  $('lang-btn').textContent = t('langBtn');
+  document.querySelectorAll('[data-i18n]').forEach(el => { el.textContent = t(el.dataset.i18n); });
+  document.querySelectorAll('[data-i18n-html]').forEach(el => { el.innerHTML = t(el.dataset.i18nHtml); });
+  document.querySelectorAll('[data-i18n-ph]').forEach(el => { el.placeholder = t(el.dataset.i18nPh); });
+  if (DATA) {
+    $('today').textContent = DATA.today + t('weekday', new Date(DATA.today.replace(/\//g, '-') + 'T00:00:00').getDay());
+    if (note) $('draft-note').textContent = t(note.key, ...(note.args || []));
+    update();
+  }
+}
+$('lang-btn').onclick = () => {
+  lang = lang === 'zh' ? 'vi' : 'zh';
+  localStorage.setItem(LANG_KEY, lang);
+  applyLang();
+};
 
 // ── 草稿 ──
 function loadDraft(today) {
@@ -197,36 +304,32 @@ async function load() {
   if (DEMO) { $('demo-flag').style.display = ''; return JSON.parse(JSON.stringify(window.EAR_DEMO)); }
   const res = await fetch(GAS_URL, { credentials: 'omit', redirect: 'follow' });
   const data = await res.json();
-  if (data.status !== 'ok') throw new Error(data.message || '讀取失敗');
+  if (data.status !== 'ok') throw new Error(data.message || 'load failed');
   return data;
 }
 
-function weekday(d) { return '日一二三四五六'[new Date(d.replace(/\//g, '-') + 'T00:00:00').getDay()]; }
-
 function render() {
-  $('today').textContent = `${DATA.today}（${weekday(DATA.today)}）`;
   $('reader-list').innerHTML = DATA.readers.map(r => `<option value="${r}">`).join('');
   if (DATA.warnings && DATA.warnings.length) {
-    $('warn-note').innerHTML = '⚠ 請主管檢查試算表：<br>' + DATA.warnings.join('<br>');
+    $('warn-note').innerHTML = `<span data-i18n="warnHead"></span><br>` + DATA.warnings.join('<br>');
     $('warn-note').style.display = '';
   }
-  const byId = {}; DATA.machines.forEach(m => { byId[m.id] = m; });
   const tabs = $('tabs'), zones = $('zones');
   ZONES.forEach(([a, b], zi) => {
     const ms = DATA.machines.filter(m => m.id >= a && m.id <= b);
-    const t = document.createElement('div');
-    t.className = 'zone-tab' + (zi === 0 ? ' active' : '');
-    t.dataset.z = zi;
-    t.innerHTML = `${a}–${b}<span class="cnt" id="cnt${zi}">0/${ms.length}</span>`;
-    t.onclick = () => switchZone(zi);
-    tabs.appendChild(t);
+    const tb = document.createElement('div');
+    tb.className = 'zone-tab' + (zi === 0 ? ' active' : '');
+    tb.dataset.z = zi;
+    tb.innerHTML = `${a}–${b}<span class="cnt" id="cnt${zi}">0/${ms.length}</span>`;
+    tb.onclick = () => switchZone(zi);
+    tabs.appendChild(tb);
     const z = document.createElement('div');
     z.className = 'zone-content' + (zi === 0 ? ' active' : '');
     [[a, a + 6], [a + 7, b]].forEach(([ra, rb]) => {
       const rowMs = ms.filter(m => m.id >= ra && m.id <= rb);
       const lbl = document.createElement('div');
       lbl.className = 'row-label';
-      lbl.textContent = `#${ra}–${rb}` + (rowMs.length ? '' : '（未裝機）');
+      lbl.innerHTML = `#${ra}–${rb}` + (rowMs.length ? '' : '<span data-i18n="noMachine"></span>');
       z.appendChild(lbl);
       rowMs.forEach(m => z.appendChild(card(m)));
     });
@@ -234,33 +337,34 @@ function render() {
   });
   $('loading').style.display = 'none';
   $('submit').disabled = false;
-  update();
 }
 
 function card(m) {
   const c = document.createElement('div');
   c.className = 'machine-card'; c.id = 'card' + m.id;
-  const lastHtml = m.last ? `${m.last.count}<small>${m.last.date.slice(5)}</small>` : '—<small>無紀錄</small>';
+  const lastCount = m.last ? m.last.count : '—';
+  const lastDate = m.last ? m.last.date.slice(5) : '<span data-i18n="noRecord"></span>';
   c.innerHTML = `
     <div class="card-grid">
       <div class="a-num"><span class="machine-num">${m.id}</span><span class="spec">${m.spec}</span></div>
-      <div class="a-last field"><label>上次計數</label><div class="last-val">${lastHtml}</div></div>
-      <div class="a-inp field"><label>本次計數</label><div class="last-line">上次 <b>${m.last ? m.last.count : '—'}</b>　${m.last ? m.last.date.slice(5) : '無紀錄'}</div><input type="number" inputmode="numeric" enterkeyhint="next" id="in${m.id}"></div>
-      <div class="a-run"><div class="v" id="run${m.id}">—</div><div class="u">運轉分鐘</div></div>
-      <div class="a-tags">${m.change ? `<span class="tag change">今日換規格 ${m.change.from}→${m.change.to}</span>` : ''}${m.last ? '' : '<span class="tag first">首次抄表</span>'}<span class="tag drop" id="drop${m.id}" style="display:none">落帶</span><span class="tag err" id="err${m.id}" style="display:none">請確認</span></div>
+      <div class="a-last field"><label data-i18n="lastLbl"></label><div class="last-val">${lastCount}<small>${lastDate}</small></div></div>
+      <div class="a-inp field"><label data-i18n="nowLbl"></label><div class="last-line"><span data-i18n="lastShort"></span> <b>${lastCount}</b>　${lastDate}</div><input type="number" inputmode="numeric" enterkeyhint="next" id="in${m.id}"></div>
+      <div class="a-run"><div class="v" id="run${m.id}">—</div><div class="u" data-i18n="runUnit"></div></div>
+      <div class="a-tags">${m.change ? `<span class="tag change"><span data-i18n="tagChange"></span> ${m.change.from}→${m.change.to}</span>` : ''}${m.last ? '' : '<span class="tag first" data-i18n="tagFirst"></span>'}<span class="tag drop" id="drop${m.id}" style="display:none" data-i18n="tagDrop"></span><span class="tag err" id="err${m.id}" style="display:none" data-i18n="tagErr"></span></div>
       <div class="a-hint" id="hint${m.id}"></div>
     </div>`;
   const inp = c.querySelector('input');
   inp.value = inputs[m.id] || '';
   inp.oninput = e => { inputs[m.id] = e.target.value; saveDraft(); update(); };
+  // 鍵盤「下一個」→ 跳到本頁下一台；最後一台收起鍵盤
   inp.onkeydown = e => {
     if (e.key !== 'Enter') return;
     e.preventDefault();
     const all = [...document.querySelectorAll('.zone-content.active input')];
     const next = all[all.indexOf(inp) + 1];
-    if (next) next.focus(); else inp.blur();   // 本頁最後一台：收起鍵盤
+    if (next) next.focus(); else inp.blur();
   };
-  // 3. 鍵盤打開時收起底部列，並把輸入框捲到畫面中間
+  // 鍵盤打開時收起底部列，並把輸入框捲到畫面中間
   inp.onfocus = () => {
     document.body.classList.add('typing');
     setTimeout(() => inp.scrollIntoView({ block: 'center', behavior: 'smooth' }), 250);
@@ -272,7 +376,7 @@ function card(m) {
 }
 
 function switchZone(zi) {
-  document.querySelectorAll('.zone-tab').forEach(t => t.classList.toggle('active', +t.dataset.z === zi));
+  document.querySelectorAll('.zone-tab').forEach(tb => tb.classList.toggle('active', +tb.dataset.z === zi));
   document.querySelectorAll('.zone-content').forEach((z, i) => z.classList.toggle('active', i === zi));
   const tab = document.querySelector(`.zone-tab[data-z="${zi}"]`);
   tab.parentElement.scrollTo({ left: tab.offsetLeft - (tab.parentElement.clientWidth - tab.offsetWidth) / 2 });
@@ -295,15 +399,17 @@ function update() {
       $('err' + m.id).style.display = r.err ? '' : 'none';
       hint.textContent = '';
       const tags = cardEl.querySelector('.a-tags');
-      tags.style.display = [...tags.children].some(t => t.style.display !== 'none') ? '' : 'none';
+      tags.style.display = [...tags.children].some(x => x.style.display !== 'none') ? '' : 'none';
       if (r.empty) { v.textContent = '—'; v.className = 'v'; return; }
       zd++;
-      if (r.first) { v.textContent = '—'; v.className = 'v'; cardEl.classList.add('filled'); hint.textContent = '首次抄表，下次起才算運轉分鐘'; return; }
+      if (r.first) { v.textContent = '—'; v.className = 'v'; cardEl.classList.add('filled'); hint.textContent = t('hintFirst'); return; }
       if (r.err) abnormal++;
       v.textContent = r.run; v.className = 'v ' + (r.err ? 'bad' : 'ok');
       cardEl.classList.add(r.err ? 'warn' : 'filled');
-      if (r.change) hint.textContent = `舊規格 ${r.oldRun} 分 ＋ 新規格 ${r.newRun} 分`;
-      if (r.err) hint.textContent = (hint.textContent ? hint.textContent + '；' : '') + '運轉分鐘不合理（超過一天或為負），請再看一次面板；確認沒抄錯仍可以送出';
+      const parts = [];
+      if (r.change) parts.push(t('hintChange', r.oldRun, r.newRun));
+      if (r.err) parts.push(t('hintErr'));
+      hint.textContent = parts.join('；');
     });
     done += zd;
     const cnt = $('cnt' + zi);
@@ -311,8 +417,8 @@ function update() {
     cnt.parentElement.classList.toggle('done', zt > 0 && zd === zt);
   });
   $('pfill').style.width = (total ? done / total * 100 : 0) + '%';
-  $('ptext').textContent = `${done} / ${total} 台`;
-  $('sum').innerHTML = `已填 <b>${done}</b>　未填 <b>${total - done}</b>　異常 <b>${abnormal}</b>`;
+  $('ptext').textContent = t('progress', done, total);
+  $('sum').innerHTML = t('sum', done, total - done, abnormal);
 }
 
 // ── 送出 ──
@@ -324,21 +430,21 @@ $('submit').onclick = () => {
     $('reader').classList.add('need');
     $('reader').focus();
     window.scrollTo(0, 0);
-    alert('請先填抄表人');
+    alert(t('needReader'));
     return;
   }
   const s = EarCalc.summarize(DATA.machines, inputs);
-  if (!s.done) { alert('還沒有輸入任何計數'); return; }
+  if (!s.done) { alert(t('noInput')); return; }
   $('stats').innerHTML =
-    `<div class="stat"><b style="color:#2e7d32">${s.done}</b><span>已填</span></div>
-     <div class="stat"><b style="color:#f57c00">${s.missing.length}</b><span>未填</span></div>
-     <div class="stat"><b style="color:#c62828">${s.abnormal.length}</b><span>異常</span></div>`;
+    `<div class="stat"><b style="color:#2e7d32">${s.done}</b><span>${t('stDone')}</span></div>
+     <div class="stat"><b style="color:#f57c00">${s.missing.length}</b><span>${t('stMissing')}</span></div>
+     <div class="stat"><b style="color:#c62828">${s.abnormal.length}</b><span>${t('stAbn')}</span></div>`;
   $('confirm-detail').innerHTML =
-    `<div class="sec">抄表人：<b style="display:inline">${reader}</b></div>` +
-    (s.missing.length ? `<div class="sec" style="color:#e65100"><b>未填（不會寫入）</b>${listText(s.missing)}</div>` : '') +
-    (s.abnormal.length ? `<div class="sec" style="color:#c62828"><b>⚠ 數字異常（仍可送出，試算表會標「待確認」）</b>${listText(s.abnormal.map(a => `${a.id}（${a.run} 分）`))}</div>` : '');
+    `<div class="sec">${t('readerIs')}<b style="display:inline">${reader}</b></div>` +
+    (s.missing.length ? `<div class="sec" style="color:#e65100"><b>${t('missingHead')}</b>${listText(s.missing)}</div>` : '') +
+    (s.abnormal.length ? `<div class="sec" style="color:#c62828"><b>${t('abnHead')}</b>${listText(s.abnormal.map(a => t('runItem', a.id, a.run)))}</div>` : '');
   $('confirm-err').style.display = 'none';
-  $('ok').disabled = false; $('ok').textContent = '送出';
+  $('ok').disabled = false; $('ok').textContent = t('send');
   $('confirm').classList.add('show');
 };
 $('cancel').onclick = () => $('confirm').classList.remove('show');
@@ -346,7 +452,7 @@ $('cancel').onclick = () => $('confirm').classList.remove('show');
 $('ok').onclick = async () => {
   const reader = $('reader').value.trim();
   const records = EarCalc.buildRecords(DATA.machines, inputs);
-  $('ok').disabled = true; $('ok').textContent = '送出中…';
+  $('ok').disabled = true; $('ok').textContent = t('sending');
   try {
     let res;
     if (DEMO) res = { status: 'ok', written: records.length };
@@ -358,24 +464,24 @@ $('ok').onclick = async () => {
       });
       res = await r.json();
     }
-    if (res.status !== 'ok') throw new Error(res.message || '送出失敗');
+    if (res.status !== 'ok') throw new Error(res.message || 'error');
     localStorage.setItem(READER_KEY, reader);
     localStorage.removeItem(DRAFT_KEY);
     showResult(reader);
   } catch (err) {
-    $('confirm-err').textContent = '送出失敗：' + err.message + '。資料已暫存，請確認網路後再按一次送出。';
+    $('confirm-err').textContent = t('sendFail', err.message);
     $('confirm-err').style.display = 'block';
-    $('ok').disabled = false; $('ok').textContent = '再送一次';
+    $('ok').disabled = false; $('ok').textContent = t('resend');
   }
 };
 
 function showResult(reader) {
   const s = EarCalc.summarize(DATA.machines, inputs);
   $('result-body').innerHTML =
-    `<div class="big">${DATA.today}　抄表人 ${reader}<br>今天填完 <b>${s.done}</b> / ${s.total} 台</div>` +
-    (s.missing.length ? `<div class="sec" style="color:#e65100"><b>未填 ${s.missing.length} 台</b>${listText(s.missing)}</div>` : '<div class="sec" style="color:#2e7d32"><b>全部填完 👍</b></div>') +
-    (s.abnormal.length ? `<div class="sec" style="color:#c62828"><b>數字異常 ${s.abnormal.length} 台（已標待確認）</b>${listText(s.abnormal.map(a => `${a.id}（${a.run} 分）`))}</div>` : '') +
-    (s.changed.length ? `<div class="sec" style="color:#4a148c"><b>今日換規格 ${s.changed.length} 台</b>${listText(s.changed.map(c => `${c.id}（${c.from}→${c.to}）`))}</div>` : '');
+    `<div class="big">${t('resultBig', DATA.today, reader, s.done, s.total)}</div>` +
+    (s.missing.length ? `<div class="sec" style="color:#e65100"><b>${t('resMissing', s.missing.length)}</b>${listText(s.missing)}</div>` : `<div class="sec" style="color:#2e7d32"><b>${t('resAll')}</b></div>`) +
+    (s.abnormal.length ? `<div class="sec" style="color:#c62828"><b>${t('resAbn', s.abnormal.length)}</b>${listText(s.abnormal.map(a => t('runItem', a.id, a.run)))}</div>` : '') +
+    (s.changed.length ? `<div class="sec" style="color:#4a148c"><b>${t('resChange', s.changed.length)}</b>${listText(s.changed.map(c => `${c.id} (${c.from}→${c.to})`))}</div>` : '');
   $('confirm').classList.remove('show');
   $('result').classList.add('show');
 }
@@ -402,11 +508,12 @@ localStorage.setItem('earband-help-seen', '1');
 $('help-toggle').onclick = () => help.classList.toggle('folded');
 
 // ── 啟動 ──
+applyLang();
 (async () => {
   try {
     DATA = await load();
   } catch (err) {
-    $('loading').innerHTML = `❌ 讀取失敗：${err.message}<br><br><button class="submit-btn" onclick="location.reload()">重新整理</button>`;
+    $('loading').innerHTML = `${t('loadFail')}${err.message}<br><br><button class="submit-btn" onclick="location.reload()">${t('reload')}</button>`;
     return;
   }
   const draft = loadDraft(DATA.today);
@@ -414,14 +521,10 @@ $('help-toggle').onclick = () => help.classList.toggle('folded');
   if (draft) Object.assign(inputs, draft.inputs);
   $('reader').value = (draft && draft.reader) || localStorage.getItem(READER_KEY) || '';
   render();
-  if (draft) {
-    const n = Object.values(draft.inputs).filter(v => v !== '' && v !== undefined).length;
-    $('draft-note').textContent = `💾 已還原今天未送出的草稿（${n} 台）`;
-    $('draft-note').style.display = '';
-  } else if (DATA.machines.some(m => m.todayValue !== null && m.todayValue !== undefined)) {
-    $('draft-note').textContent = '📝 今天已送出過，已帶入送出的數字；修改後再送出會覆蓋。';
-    $('draft-note').style.display = '';
-  }
+  if (draft) note = { key: 'draftRestored', args: [Object.values(draft.inputs).filter(v => v !== '' && v !== undefined).length] };
+  else if (DATA.machines.some(m => m.todayValue !== null && m.todayValue !== undefined)) note = { key: 'sentToday' };
+  if (note) $('draft-note').style.display = '';
+  applyLang();
 })();
 </script>
 </body>
