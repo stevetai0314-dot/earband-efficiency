@@ -90,6 +90,14 @@
   .big b { font-size: 26px; color: #004d40; }
   .modal-err { font-size: 13px; color: #b71c1c; background: #ffebee; border-radius: 6px; padding: 8px; margin-bottom: 10px; display: none; }
   .modal-btns { display: flex; gap: 8px; }
+  .sending { text-align: center; }
+  .sending .spin { font-size: 34px; display: inline-block; animation: spin 1.2s linear infinite; }
+  @keyframes spin { to { transform: rotate(360deg); } }
+  .sending .bar { height: 12px; background: #e0e0e0; border-radius: 6px; overflow: hidden; margin: 14px 0 8px; }
+  .sending .fill { height: 100%; width: 0; background: linear-gradient(90deg, #00796b, #4db6ac); transition: width .4s; }
+  .sending .count { font-size: 15px; font-weight: 800; color: #004d40; }
+  .sending .meta { font-size: 12px; color: #607d8b; margin-top: 6px; line-height: 1.6; }
+  .sending .slow { color: #e65100; font-weight: 700; display: none; }
   .modal-btns button { flex: 1; padding: 10px; border-radius: 8px; font-weight: 800; border: none; cursor: pointer; font-size: 14px; }
   .btn-cancel { background: #eceff1; } .btn-ok { background: #004d40; color: #fff; }
   .btn-ok:disabled { background: #90a4ae; }
@@ -136,6 +144,16 @@
         <button class="btn-cancel" id="cancel" data-i18n="cancel"></button>
         <button class="btn-ok" id="ok"></button>
       </div>
+    </div>
+  </div>
+
+  <div class="modal-bg" id="sending">
+    <div class="modal sending">
+      <div class="spin">⏳</div>
+      <h2 data-i18n="sendingTitle"></h2>
+      <div class="bar"><div class="fill" id="send-fill"></div></div>
+      <div class="count" id="send-count"></div>
+      <div class="meta"><span id="send-time"></span><br><span data-i18n="dontClose"></span><br><span class="slow" id="send-slow" data-i18n="slowNet"></span></div>
     </div>
   </div>
 
@@ -204,6 +222,13 @@ const T = {
     resChange: n => `今日換規格 ${n} 台`,
     draftRestored: n => `💾 已還原今天未送出的草稿（${n} 台）`,
     sentToday: '📝 今天已送出過，已帶入送出的數字；修改後再送出會覆蓋。',
+    sendingTitle: '送出中…',
+    sendCount: (d, t, b, bt) => `已寫入 ${d} / ${t} 筆（第 ${b} / ${bt} 批）`,
+    elapsed: n => `已經過 ${n} 秒`,
+    dontClose: '請勿關閉畫面',
+    slowNet: '網路較慢，請稍候…',
+    timeout: '逾時（超過 60 秒沒有回應）',
+    partial: (d, t) => `已寫入 ${d} / ${t} 筆，其餘未完成。`,
   },
   vi: {
     langBtn: '中文',
@@ -241,6 +266,13 @@ const T = {
     resChange: n => `Đổi quy cách hôm nay ${n} máy`,
     draftRestored: n => `💾 Đã khôi phục bản nháp chưa gửi hôm nay (${n} máy)`,
     sentToday: '📝 Hôm nay đã gửi rồi, đã điền lại số đã gửi; sửa và gửi lại sẽ ghi đè.',
+    sendingTitle: 'Đang gửi…',
+    sendCount: (d, t, b, bt) => `Đã ghi ${d} / ${t} dòng (đợt ${b} / ${bt})`,
+    elapsed: n => `Đã qua ${n} giây`,
+    dontClose: 'Vui lòng không đóng màn hình',
+    slowNet: 'Mạng chậm, vui lòng chờ…',
+    timeout: 'Quá thời gian (hơn 60 giây không phản hồi)',
+    partial: (d, t) => `Đã ghi ${d} / ${t} dòng, phần còn lại chưa xong.`,
   },
 };
 let lang = localStorage.getItem(LANG_KEY) === 'vi' ? 'vi' : 'zh';
@@ -428,29 +460,82 @@ $('submit').onclick = () => {
 };
 $('cancel').onclick = () => $('confirm').classList.remove('show');
 
+// ── 分批送出（真實進度）──
+const BATCH = 35;          // 每批筆數
+const TIMEOUT_MS = 60000;  // 每批逾時
+const SLOW_MS = 20000;     // 超過顯示「網路較慢」
+
+// 依機台分批，同一台的兩列（換規格）一定在同一批
+function makeBatches(records) {
+  const batches = [];
+  let cur = [];
+  records.forEach((r, i) => {
+    const sameMachineAsPrev = i > 0 && records[i - 1].machine === r.machine;
+    if (cur.length >= BATCH && !sameMachineAsPrev) { batches.push(cur); cur = []; }
+    cur.push(r);
+  });
+  if (cur.length) batches.push(cur);
+  return batches;
+}
+
+async function postBatch(reader, records) {
+  if (DEMO) { await new Promise(r => setTimeout(r, 700)); return { status: 'ok', written: records.length }; }
+  const ctrl = new AbortController();
+  const timer = setTimeout(() => ctrl.abort(), TIMEOUT_MS);
+  try {
+    const r = await fetch(GAS_URL, {
+      method: 'POST', credentials: 'omit', redirect: 'follow', signal: ctrl.signal,
+      headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+      body: JSON.stringify({ date: DATA.today, reader, records }),
+    });
+    return await r.json();
+  } catch (err) {
+    throw new Error(err.name === 'AbortError' ? t('timeout') : err.message);
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
 $('ok').onclick = async () => {
   const reader = $('reader').value.trim();
   const records = EarCalc.buildRecords(DATA.machines, inputs);
-  $('ok').disabled = true; $('ok').textContent = t('sending');
+  const batches = makeBatches(records);
+  let written = 0;
+  const t0 = Date.now();
+  const showProgress = (b) => {
+    $('send-fill').style.width = (records.length ? written / records.length * 100 : 0) + '%';
+    $('send-count').textContent = t('sendCount', written, records.length, Math.min(b, batches.length), batches.length);
+  };
+  const tick = () => {
+    const ms = Date.now() - t0;
+    $('send-time').textContent = t('elapsed', Math.floor(ms / 1000));
+    $('send-slow').style.display = ms > SLOW_MS ? 'inline' : 'none';
+  };
+  $('confirm').classList.remove('show');
+  $('sending').classList.add('show');
+  showProgress(1); tick();
+  const clock = setInterval(tick, 500);
   try {
-    let res;
-    if (DEMO) res = { status: 'ok', written: records.length };
-    else {
-      const r = await fetch(GAS_URL, {
-        method: 'POST', credentials: 'omit', redirect: 'follow',
-        headers: { 'Content-Type': 'text/plain;charset=utf-8' },
-        body: JSON.stringify({ date: DATA.today, reader, records }),
-      });
-      res = await r.json();
+    for (let i = 0; i < batches.length; i++) {
+      showProgress(i + 1);
+      const res = await postBatch(reader, batches[i]);
+      if (res.status !== 'ok') throw new Error(res.message || 'error');
+      written += batches[i].length;
+      showProgress(i + 1);
     }
-    if (res.status !== 'ok') throw new Error(res.message || 'error');
     localStorage.setItem(READER_KEY, reader);
     localStorage.removeItem(DRAFT_KEY);
+    $('sending').classList.remove('show');
     showResult(reader);
   } catch (err) {
-    $('confirm-err').textContent = t('sendFail', err.message);
+    // 已寫入的批次重送會覆蓋，不會重複；草稿保留
+    $('sending').classList.remove('show');
+    $('confirm-err').textContent = (written ? t('partial', written, records.length) + ' ' : '') + t('sendFail', err.message);
     $('confirm-err').style.display = 'block';
     $('ok').disabled = false; $('ok').textContent = t('resend');
+    $('confirm').classList.add('show');
+  } finally {
+    clearInterval(clock);
   }
 };
 
