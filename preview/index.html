@@ -112,6 +112,7 @@
   </div>
 
   <div class="notice">📋 輸入機台面板上的<b>計數</b>（倒數分鐘）。上次計數已自動帶入，系統會算出這段時間的運轉分鐘；歸零落帶也會自動判斷。</div>
+  <div class="notice" id="draft-note" style="display:none;background:#e8f5e9;border-color:#a5d6a7;color:#1b5e20"></div>
   <div id="zones"></div>
 
   <div class="bottom-bar">
@@ -186,7 +187,22 @@ const SPEC_CHANGE = { 58: { from: 'EK39-01', to: 'EK39', date: '12/11' } };
 const ZONES = [];
 for (let s = 31; s <= 136; s += 14) ZONES.push([s, s + 13]);
 
-const state = {}; // m -> { val, stopped }
+// ── 自動暫存：存在本機瀏覽器，只存今天的草稿，送出成功才清掉 ──
+const TODAY = '2026/12/11';
+const DRAFT_KEY = 'earband-draft';
+function loadDraft() {
+  try {
+    const d = JSON.parse(localStorage.getItem(DRAFT_KEY) || 'null');
+    if (d && d.date === TODAY) return d;
+    localStorage.removeItem(DRAFT_KEY); // 舊日期的草稿丟掉
+  } catch (e) {}
+  return null;
+}
+function saveDraft() {
+  localStorage.setItem(DRAFT_KEY, JSON.stringify({ date: TODAY, reader: document.getElementById('reader').value, state }));
+}
+const draft = loadDraft();
+const state = draft ? draft.state : {}; // m -> { val, stopped }
 const MAX_DAY = 1440; // 一天抄一次，運轉超過 1440 分鐘視為抄錯
 
 function calc(m) {
@@ -252,11 +268,13 @@ function card(m) {
       <button class="stop-btn" id="stop${m}">停機</button>
     </div>
     <div class="hint" id="hint${m}"></div>`;
-  c.querySelector('input').oninput = e => { (state[m] = state[m] || {}).val = e.target.value; update(); };
+  const inp = c.querySelector('input');
+  if (state[m]) { inp.value = state[m].val || ''; inp.disabled = !!state[m].stopped; }
+  inp.oninput = e => { (state[m] = state[m] || {}).val = e.target.value; saveDraft(); update(); };
   c.querySelector('.stop-btn').onclick = () => {
     const s = (state[m] = state[m] || {}); s.stopped = !s.stopped;
-    const inp = document.getElementById('in' + m); inp.disabled = s.stopped; if (s.stopped) { inp.value = ''; s.val = ''; }
-    update();
+    inp.disabled = s.stopped; if (s.stopped) { inp.value = ''; s.val = ''; }
+    saveDraft(); update();
   };
   return c;
 }
@@ -326,9 +344,22 @@ document.getElementById('submit').onclick = () => {
   document.getElementById('modal').classList.add('show');
 };
 document.getElementById('cancel').onclick = () => document.getElementById('modal').classList.remove('show');
-document.getElementById('ok').onclick = () => { alert('預覽版不會真的送出'); document.getElementById('modal').classList.remove('show'); };
+document.getElementById('ok').onclick = () => {
+  // 正式版：收到後端 {status:'ok'} 才清草稿
+  localStorage.removeItem(DRAFT_KEY);
+  alert('預覽版：模擬送出成功，草稿已清除（重新整理會變空白）');
+  location.reload();
+};
+document.getElementById('reader').onchange = saveDraft;
 
 render();
+if (draft) {
+  document.getElementById('reader').value = draft.reader || '';
+  const n = Object.values(state).filter(s => s.stopped || (s.val !== undefined && s.val !== '')).length;
+  const note = document.getElementById('draft-note');
+  note.textContent = `💾 已還原今天未送出的草稿（${n} 台）`;
+  note.style.display = '';
+}
 </script>
 </body>
 </html>
