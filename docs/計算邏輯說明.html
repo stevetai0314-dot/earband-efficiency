@@ -1,0 +1,249 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>耳帶機台計數登記系統 — 計算邏輯說明</title>
+<style>
+  :root { --ink:#1f2933; --muted:#52606d; --line:#d9e2ec; --brand:#004d40; --soft:#e0f2f1; --warn:#b45309; --bad:#b91c1c; }
+  * { box-sizing: border-box; }
+  body { margin:0; background:#f4f6f8; color:var(--ink); font-family:"Microsoft JhengHei","PingFang TC",sans-serif; line-height:1.7; }
+  main { max-width:860px; margin:0 auto; padding:32px 24px 60px; background:#fff; min-height:100vh; }
+  header { border-bottom:3px solid var(--brand); padding-bottom:12px; margin-bottom:24px; }
+  h1 { font-size:1.6rem; margin:0; color:var(--brand); }
+  .meta { color:var(--muted); font-size:.9rem; margin-top:4px; }
+  .principle { background:var(--soft); border-left:5px solid var(--brand); padding:12px 16px; border-radius:4px; font-weight:700; margin-bottom:28px; }
+  h2 { font-size:1.2rem; color:var(--brand); margin:36px 0 12px; padding-bottom:4px; border-bottom:1px solid var(--line); }
+  h3 { font-size:1.02rem; margin:22px 0 8px; }
+  table { border-collapse:collapse; width:100%; margin:8px 0 14px; font-size:.95rem; }
+  th, td { border:1px solid var(--line); padding:7px 10px; text-align:left; vertical-align:top; }
+  th { background:#f0f4f8; font-weight:700; }
+  td.num { text-align:right; font-variant-numeric: tabular-nums; }
+  tr.total td { font-weight:700; background:#fafbfc; }
+  .formula { font-family:Consolas,"Microsoft JhengHei",monospace; background:#263238; color:#e0f2f1; padding:10px 14px; border-radius:6px; margin:8px 0 10px; white-space:pre; overflow-x:auto; font-size:.95rem; }
+  .eg { background:#fffbea; border:1px solid #f5e0a3; border-radius:6px; padding:8px 12px; margin:6px 0 12px; }
+  .eg b.r { color:var(--brand); font-size:1.05rem; }
+  .ok { display:inline-block; font-size:.75rem; font-weight:700; color:#fff; background:#2e7d32; border-radius:3px; padding:0 6px; margin-right:6px; vertical-align:middle; }
+  .tbd { display:inline-block; font-size:.75rem; font-weight:700; color:#fff; background:var(--warn); border-radius:3px; padding:0 6px; margin-right:6px; vertical-align:middle; }
+  .lock { display:inline-block; font-size:.75rem; font-weight:700; color:#fff; background:var(--bad); border-radius:3px; padding:0 6px; margin-right:6px; vertical-align:middle; }
+  ul.premise { list-style:none; padding-left:0; }
+  ul.premise li { margin:4px 0; }
+  .note { background:#fff4e5; border-left:4px solid var(--warn); padding:8px 12px; margin:10px 0; font-size:.93rem; }
+
+  /* 換規格時間軸 */
+  .timeline { margin:14px 0 6px; }
+  .tl-bar { display:flex; height:46px; border-radius:6px; overflow:hidden; font-weight:700; font-size:.88rem; color:#fff; }
+  .tl-old { flex:1140; background:#607d8b; display:flex; align-items:center; justify-content:center; }
+  .tl-chg { flex:60; background:repeating-linear-gradient(45deg,#00796b,#00796b 6px,#26a69a 6px,#26a69a 12px); }
+  .tl-new { flex:300; background:#00796b; display:flex; align-items:center; justify-content:center; }
+  .tl-ticks { position:relative; height:44px; font-size:.8rem; color:var(--muted); }
+  .tl-ticks span { position:absolute; transform:translateX(-50%); white-space:nowrap; text-align:center; line-height:1.3; }
+  .tl-ticks span::before { content:""; display:block; width:1px; height:8px; background:var(--muted); margin:0 auto 2px; }
+  .tl-ticks span[style*="translateX(-100%)"]::before { margin:0 0 2px auto; }
+  .tl-ticks span[style*="transform:none"]::before { margin:0 auto 2px 0; }
+  .tl-legend { font-size:.85rem; color:var(--muted); }
+  .sw { display:inline-block; width:14px; height:14px; vertical-align:-2px; border-radius:2px; margin:0 4px 0 10px; }
+
+  /* 試算 */
+  .calc { border:2px solid var(--brand); border-radius:8px; padding:14px 16px; margin:14px 0; }
+  .calc h3 { margin-top:0; color:var(--brand); }
+  .calc .row { display:flex; flex-wrap:wrap; gap:10px 16px; margin-bottom:10px; }
+  .calc label { font-size:.85rem; color:var(--muted); display:flex; flex-direction:column; }
+  .calc input, .calc select { font:inherit; padding:4px 8px; border:1px solid var(--line); border-radius:4px; width:120px; }
+  .calc .out { background:#f0f4f8; border-radius:6px; padding:8px 12px; font-family:Consolas,"Microsoft JhengHei",monospace; white-space:pre-wrap; }
+
+  @media print {
+    body { background:#fff; }
+    main { padding:0; max-width:none; }
+    .calc { display:none; }
+    h2 { break-after:avoid; }
+    table, .formula, .eg, .timeline { break-inside:avoid; }
+  }
+</style>
+</head>
+<body>
+<main>
+<header>
+  <h1>耳帶機台計數登記系統 — 計算邏輯說明</h1>
+  <div class="meta">版本 2026-12-11　｜　適用：針織課耳帶機台 #31–#142　｜　可直接列印（Ctrl+P）</div>
+</header>
+
+<div class="principle">規則固定，不因個案調整；個案情況一律寫在備註說明。</div>
+
+<h2>一、名詞</h2>
+<table>
+  <tr><th style="width:22%">名詞</th><th>意思</th></tr>
+  <tr><td>機台計數</td><td>機台面板上的數字，單位「分鐘」，<b>倒數</b>。數到 0 即落帶（一箱完成）</td></tr>
+  <tr><td>落帶分鐘數</td><td>一箱從開始到落帶需要的分鐘數，依規格而定（例：EK46 = 5000、EK39 = 2800），記在「規格參數」分頁</td></tr>
+  <tr><td>上次計數</td><td>該機台最近一次抄到的計數（系統自動帶入）</td></tr>
+  <tr><td>本次計數</td><td>今天抄到的計數（作業員輸入）</td></tr>
+  <tr><td>運轉分鐘</td><td>兩次抄表之間機台實際運轉的分鐘數（系統計算）</td></tr>
+  <tr><td>理論分鐘</td><td>應該運轉的分鐘數 = 結束時間 − 開始時間（主管填時間）</td></tr>
+</table>
+
+<h2>二、抄表規則</h2>
+<ol>
+  <li>每天抄一次，每台輸入面板上的計數。</li>
+  <li>不輸入 = 未填，這台當天不寫入試算表。不需要按停機（系統沒有停機按鈕）。</li>
+  <li>數字看起來不合理時，畫面標「請確認」，但<b>確認沒抄錯仍可以送出</b>；送出後試算表該列標「待確認」並上色，由主管查核。</li>
+  <li>送出後畫面顯示：今天填完幾台、未填清單、異常清單、今日換規格清單。</li>
+</ol>
+
+<h2>三、運轉分鐘</h2>
+
+<h3>1. 一般情況（沒落帶）</h3>
+<div class="formula">運轉分鐘 = 上次計數 − 本次計數</div>
+<div class="eg">例：94 號（EK46）上次 4450、本次 3973 → 4450 − 3973 = <b class="r">477 分</b></div>
+
+<h3>2. 落帶（計數歸零後跳回落帶分鐘數）</h3>
+<p>上次 − 本次 為負數，代表中間落帶過一次：</p>
+<div class="formula">運轉分鐘 = 上次計數 − 本次計數 + 該規格落帶分鐘數</div>
+<div class="eg">例：59 號（EK39，落帶 2800）上次 80、本次 2500 → 80 − 2500 + 2800 = <b class="r">380 分</b>，畫面標「落帶」</div>
+<ul class="premise">
+  <li><span class="ok">已確認</span>兩次抄表之間最多落帶一次（各規格落帶分鐘數都遠大於一天）</li>
+</ul>
+
+<h3>3. 換規格日</h3>
+<ul class="premise">
+  <li><span class="ok">已確認</span>舊規格一定跑到 0 才換（確保一箱重量一致）</li>
+  <li><span class="ok">已確認</span>換規格後，面板從<b>新規格的落帶分鐘數</b>開始倒數</li>
+  <li><span class="ok">已確認</span>新規格在換完到下次抄表之間不會再落帶</li>
+</ul>
+<p>該機台當天拆成兩段，試算表寫兩列：</p>
+<div class="formula">舊規格段：運轉分鐘 = 上次計數 − 0 = 上次計數
+新規格段：運轉分鐘 = 新規格落帶分鐘數 − 本次計數</div>
+<div class="eg">例：58 號 上次 696（EK39-01），今天換成 EK39（落帶 2800），本次 2500<br>
+　舊段 EK39-01：<b class="r">696 分</b>　　新段 EK39：2800 − 2500 = <b class="r">300 分</b></div>
+<p>換規格由主管在「機台規格」分頁登記（機台、生效日期、新規格）。網頁只顯示「今日換規格 X→Y」並自動分兩段計算，作業員不需另外操作。</p>
+
+<h3>4. 異常判斷（標「請確認」，仍可送出）</h3>
+<table>
+  <tr><th style="width:32%">情況</th><th>可能原因</th></tr>
+  <tr><td>運轉分鐘 &lt; 0</td><td>抄錯（依前提，換規格日新段不應為負）</td></tr>
+  <tr><td>運轉分鐘 &gt; 1440（一天）</td><td>抄錯；或上次抄表已是多天前（例：放假後第一天）</td></tr>
+</table>
+<div class="note"><span class="tbd">待定</span>放假後第一天會被誤標。是否改為「上限 = 距上次抄表天數 × 1440」，待決定。</div>
+
+<h2>四、理論分鐘（主管填寫）</h2>
+
+<h3>1. 一般情況</h3>
+<div class="formula">理論分鐘 = 結束時間 − 開始時間</div>
+
+<h3>2. 換規格日 —— 換規格時間一律計入效率</h3>
+<p>主管只填三個時間：<b>舊規格開始</b>、<b>換規格時間</b>、<b>新規格結束</b>。</p>
+
+<div class="timeline">
+  <div class="tl-bar">
+    <div class="tl-old">舊規格列 EK39-01　1140 分</div>
+    <div class="tl-chg" title="換規格作業"></div>
+    <div class="tl-new">新規格列 EK39　360 分</div>
+  </div>
+  <div class="tl-ticks">
+    <span style="left:0%;transform:none">昨 15:00<br>舊規格開始</span>
+    <span style="left:76%;transform:translateX(-100%);text-align:right">今 10:00<br>換規格時間</span>
+    <span style="left:80%;transform:none;text-align:left">11:00<br>新規格開機</span>
+    <span style="left:100%;transform:translateX(-100%)">今 16:00<br>新規格結束</span>
+  </div>
+  <div class="tl-legend">
+    <span class="sw" style="background:#607d8b;margin-left:0"></span>舊規格段
+    <span class="sw" style="background:repeating-linear-gradient(45deg,#00796b,#00796b 3px,#26a69a 3px,#26a69a 6px)"></span>換規格作業（算在新規格段）
+    <span class="sw" style="background:#00796b"></span>新規格運轉
+  </div>
+</div>
+
+<table>
+  <tr><th style="width:22%">列</th><th>開始時間</th><th>結束時間</th></tr>
+  <tr><td>舊規格列</td><td>舊規格開始（主管填）</td><td>換規格時間（主管填）</td></tr>
+  <tr><td>新規格列</td><td><span class="lock">鎖定</span>= 換規格時間（公式）</td><td>新規格結束（主管填）</td></tr>
+</table>
+<ul class="premise">
+  <li><span class="ok">已確認</span>換規格作業的時間（例：10:00 換、11:00 開機）<b>算在新規格段</b>，計入理論分鐘</li>
+  <li><span class="lock">固定</span>新規格列的開始時間由公式帶入且鎖定，兩段之間不會有空檔</li>
+  <li><span class="lock">固定</span>主管若要解釋，只能寫在備註，<b>不能改時間把換規格時間排除</b></li>
+</ul>
+
+<h2>五、效率與預估產量</h2>
+<div class="formula">效率       = 運轉分鐘 ÷ 理論分鐘          （不設上限，可超過 100%）
+預估產量kg = 運轉分鐘 ÷ 60 × 該規格 kg/hr</div>
+<p>換規格日：</p>
+<div class="formula">各段效率     = 該段運轉 ÷ 該段理論
+該台當天效率 = (舊段運轉 + 新段運轉) ÷ (舊段理論 + 新段理論)</div>
+
+<h3>例：58 號換規格日</h3>
+<table>
+  <tr><th></th><th>運轉分鐘</th><th>理論分鐘</th><th>效率</th><th>預估產量</th></tr>
+  <tr><td>EK39-01</td><td class="num">696</td><td>昨 15:00 → 今 10:00 = 1140</td><td class="num">61.1%</td><td class="num">696÷60×0.514 = 5.96 kg</td></tr>
+  <tr><td>EK39</td><td class="num">300</td><td>今 10:00 → 16:00 = 360</td><td class="num">83.3%</td><td class="num">300÷60×0.514 = 2.57 kg</td></tr>
+  <tr class="total"><td>當天合計</td><td class="num">996</td><td>1500</td><td class="num">66.4%</td><td class="num">8.53 kg</td></tr>
+</table>
+<p style="font-size:.85rem;color:var(--muted)">kg/hr 取自現有 Excel 規格表（EK39、EK39-01 皆 0.514），正式數字以「規格參數」分頁為準。</p>
+
+<div class="calc">
+  <h3>🧮 自己試算看看（僅畫面上，列印時不顯示）</h3>
+  <div class="row">
+    <label>落帶分鐘數（目前規格）<input id="c-cycle" type="number" value="2800"></label>
+    <label>上次計數<input id="c-last" type="number" value="80"></label>
+    <label>本次計數<input id="c-now" type="number" value="2500"></label>
+    <label>理論分鐘<input id="c-theo" type="number" value="480"></label>
+  </div>
+  <div class="row">
+    <label>今天換規格？<select id="c-chg"><option value="0">否</option><option value="1">是</option></select></label>
+    <label>新規格落帶分鐘數<input id="c-newcycle" type="number" value="2800"></label>
+    <label>舊段理論分鐘<input id="c-theo-old" type="number" value="1140"></label>
+    <label>新段理論分鐘<input id="c-theo-new" type="number" value="360"></label>
+  </div>
+  <div class="out" id="c-out"></div>
+</div>
+
+<h2>六、月效率表</h2>
+<table>
+  <tr><th style="width:28%">欄位</th><th>算法</th></tr>
+  <tr><td>各規格當日效率</td><td>該日該規格所有列的 運轉分鐘合計 ÷ 理論分鐘合計（<b>加權</b>，不是各台效率平均）</td></tr>
+  <tr><td>當日總效率</td><td>該日所有列的 運轉分鐘合計 ÷ 理論分鐘合計</td></tr>
+  <tr><td>廢品 kg、斷OP、斷DTY、落帶</td><td>該日合計</td></tr>
+  <tr><td>總計列</td><td>當月所有列合計後相除</td></tr>
+  <tr><td>前月平均</td><td>前幾個月各自的總計效率</td></tr>
+</table>
+<p>換規格日的兩列分別計入舊規格、新規格欄位。</p>
+
+<h2>七、誰負責什麼</h2>
+<table>
+  <tr><th style="width:50%">項目</th><th>負責</th></tr>
+  <tr><td>抄計數</td><td>作業員（網頁）</td></tr>
+  <tr><td>開始時間、換規格時間、結束時間</td><td>生產主管（試算表）</td></tr>
+  <tr><td>斷OP、斷DTY、斷針、換OP、換DTY、廢品、備註</td><td>生產主管（試算表）</td></tr>
+  <tr><td>換規格登記、規格參數維護</td><td>生產主管（試算表）</td></tr>
+  <tr><td>運轉分鐘、效率、產量、月效率表</td><td>系統自動</td></tr>
+</table>
+</main>
+
+<script>
+const $ = id => Number(document.getElementById(id).value);
+function calc() {
+  const chg = document.getElementById('c-chg').value === '1';
+  ['c-newcycle','c-theo-old','c-theo-new'].forEach(id => document.getElementById(id).disabled = !chg);
+  document.getElementById('c-theo').disabled = chg;
+  const last = $('c-last'), now = $('c-now');
+  let lines = [];
+  if (!chg) {
+    let run = last - now, drop = false;
+    lines.push(`上次 − 本次 = ${last} − ${now} = ${run}`);
+    if (run < -1) { run += $('c-cycle'); drop = true; lines.push(`為負 → 落帶，加回落帶分鐘數 ${$('c-cycle')} → 運轉 ${run} 分`); }
+    else lines.push(`運轉 ${run} 分`);
+    const theo = $('c-theo');
+    lines.push(`效率 = ${run} ÷ ${theo} = ${theo ? (run / theo * 100).toFixed(1) : '—'}%`);
+    if (run < 0 || run > 1440) lines.push('⚠ 會標「請確認」（仍可送出）');
+  } else {
+    const oldRun = last, newRun = $('c-newcycle') - now, to = $('c-theo-old'), tn = $('c-theo-new');
+    lines.push(`舊段運轉 = 上次計數 = ${oldRun} 分　效率 ${to ? (oldRun / to * 100).toFixed(1) : '—'}%`);
+    lines.push(`新段運轉 = ${$('c-newcycle')} − ${now} = ${newRun} 分　效率 ${tn ? (newRun / tn * 100).toFixed(1) : '—'}%`);
+    lines.push(`當天效率 = (${oldRun} + ${newRun}) ÷ (${to} + ${tn}) = ${(to + tn) ? ((oldRun + newRun) / (to + tn) * 100).toFixed(1) : '—'}%`);
+    if (newRun < 0 || oldRun + newRun > 1440) lines.push('⚠ 會標「請確認」（仍可送出）');
+  }
+  document.getElementById('c-out').textContent = lines.join('\n');
+}
+document.querySelectorAll('.calc input, .calc select').forEach(e => e.addEventListener('input', calc));
+calc();
+</script>
+</body>
+</html>
