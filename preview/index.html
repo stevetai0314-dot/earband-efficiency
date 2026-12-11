@@ -1,0 +1,334 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>耳帶機台計數登記（預覽）</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "Microsoft JhengHei", sans-serif;
+    background: #cfd8dc; color: #1a1a2e; min-height: 100vh;
+  }
+  /* 電腦上模擬手機寬度 */
+  #phone { max-width: 420px; margin: 0 auto; background: #f0f2f5; min-height: 100vh; position: relative; box-shadow: 0 0 24px rgba(0,0,0,.2); }
+
+  .preview-flag { background: #ff6f00; color: #fff; font-size: 11px; text-align: center; padding: 3px; font-weight: 700; }
+
+  #sticky-top { position: sticky; top: 0; z-index: 100; background: #fff; box-shadow: 0 2px 8px rgba(0,0,0,.15); }
+  header { background: #004d40; color: #fff; padding: 10px 16px; display: flex; align-items: center; justify-content: space-between; }
+  header h1 { font-size: 16px; font-weight: 800; }
+  header .date { font-size: 12px; opacity: .85; }
+
+  .info-bar { background: #00695c; color: rgba(255,255,255,.85); font-size: 12px; padding: 6px 16px; display: flex; gap: 10px; }
+  .info-bar select { border: none; border-radius: 6px; padding: 3px 8px; font-weight: 700; color: #004d40; }
+
+  .zone-tabs { display: flex; overflow-x: auto; background: #e0f2f1; border-bottom: 2px solid #b2dfdb; scrollbar-width: none; }
+  .zone-tab { flex: 0 0 auto; padding: 9px 10px 7px; color: #00796b; font-size: 13px; font-weight: 700; cursor: pointer; border-bottom: 3px solid transparent; margin-bottom: -2px; white-space: nowrap; }
+  .zone-tab.active { color: #004d40; border-bottom-color: #004d40; background: #fff; }
+  .zone-tab .cnt { font-size: 10px; background: #b2dfdb; border-radius: 8px; padding: 0 5px; margin-left: 3px; }
+  .zone-tab.active .cnt { background: #004d40; color: #fff; }
+  .zone-tab.done .cnt { background: #2e7d32; color: #fff; }
+
+  .progress-row { display: flex; align-items: center; gap: 10px; padding: 6px 14px; background: #f5f5f5; border-bottom: 1px solid #e0e0e0; }
+  .progress-bar { flex: 1; background: #e0e0e0; height: 6px; border-radius: 3px; overflow: hidden; }
+  .progress-fill { height: 100%; background: linear-gradient(90deg, #00796b, #4db6ac); transition: width .3s; }
+  .progress-text { font-size: 12px; color: #555; }
+
+  .notice { margin: 10px 12px 2px; padding: 10px 12px; background: #fff8e1; border: 1.5px solid #ffe082; border-radius: 8px; font-size: 12px; color: #5d4037; line-height: 1.5; }
+
+  .row-label { font-size: 12px; color: #607d8b; font-weight: 700; margin: 14px 2px 6px; }
+  .zone-content { display: none; padding: 4px 12px 120px; }
+  .zone-content.active { display: block; }
+
+  .machine-card { background: #fff; border-radius: 10px; margin-bottom: 9px; padding: 12px 14px; box-shadow: 0 1px 3px rgba(0,0,0,.08); border-left: 4px solid #00796b; }
+  .machine-card.filled { border-left-color: #2e7d32; }
+  .machine-card.stopped { border-left-color: #c62828; background: #fff5f5; opacity: .8; }
+  .machine-card.warn { border-left-color: #f57c00; background: #fff8e1; }
+
+  .card-top { display: flex; align-items: center; justify-content: space-between; margin-bottom: 10px; gap: 8px; }
+  .machine-num { font-size: 24px; font-weight: 900; color: #004d40; line-height: 1; }
+  .spec { font-size: 12px; font-weight: 700; color: #455a64; background: #eceff1; border-radius: 4px; padding: 2px 6px; margin-left: 6px; vertical-align: middle; }
+  .tag { font-size: 11px; font-weight: 700; border-radius: 4px; padding: 2px 6px; margin-left: 4px; vertical-align: middle; }
+  .tag.change { background: #e1bee7; color: #4a148c; }
+  .tag.drop { background: #bbdefb; color: #0d47a1; }
+  .tag.err { background: #ffcdd2; color: #b71c1c; }
+
+  .run { text-align: right; }
+  .run .v { font-size: 22px; font-weight: 800; color: #bbb; }
+  .run .v.ok { color: #2e7d32; }
+  .run .v.bad { color: #c62828; }
+  .run .u { font-size: 11px; color: #888; }
+
+  .card-body { display: grid; grid-template-columns: 1fr 1fr auto; gap: 10px; align-items: end; }
+  .field label { display: block; font-size: 10px; color: #999; margin-bottom: 3px; font-weight: 700; }
+  .field .last-val { font-size: 16px; color: #444; padding: 7px 10px; background: #f5f5f5; border-radius: 6px; font-weight: 700; }
+  .field .last-val small { font-size: 10px; color: #999; font-weight: 400; margin-left: 4px; }
+  .field input { width: 100%; font-size: 18px; font-weight: 800; padding: 7px 10px; border: 2px solid #b2dfdb; border-radius: 6px; color: #004d40; outline: none; -moz-appearance: textfield; }
+  .field input::-webkit-outer-spin-button, .field input::-webkit-inner-spin-button { -webkit-appearance: none; }
+  .field input:focus { border-color: #00796b; }
+  .field input:disabled { background: #eee; color: #aaa; border-color: #ddd; }
+  .stop-btn { padding: 8px 10px; border: 2px solid #ef9a9a; background: #fff; color: #c62828; border-radius: 8px; font-size: 12px; font-weight: 800; cursor: pointer; }
+  .stop-btn.on { background: #c62828; color: #fff; border-color: #c62828; }
+  .hint { font-size: 11px; color: #e65100; margin-top: 6px; }
+
+  .bottom-bar { position: fixed; bottom: 0; left: 50%; transform: translateX(-50%); width: 100%; max-width: 420px; background: #fff; padding: 12px 14px; box-shadow: 0 -2px 8px rgba(0,0,0,.12); display: flex; gap: 10px; align-items: center; }
+  .bottom-bar .sum { flex: 1; font-size: 12px; color: #555; line-height: 1.4; }
+  .submit-btn { padding: 12px 22px; background: #004d40; color: #fff; border: none; border-radius: 8px; font-size: 15px; font-weight: 800; cursor: pointer; }
+
+  .modal-bg { display: none; position: fixed; inset: 0; background: rgba(0,0,0,.5); z-index: 200; align-items: center; justify-content: center; }
+  .modal-bg.show { display: flex; }
+  .modal { background: #fff; border-radius: 12px; width: 92%; max-width: 380px; padding: 18px; max-height: 85vh; overflow: auto; }
+  .modal h2 { font-size: 17px; margin-bottom: 12px; color: #004d40; }
+  .stats { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-bottom: 12px; }
+  .stat { background: #f5f5f5; border-radius: 8px; padding: 8px; text-align: center; }
+  .stat b { display: block; font-size: 20px; }
+  .stat span { font-size: 11px; color: #777; }
+  .missing { font-size: 12px; color: #c62828; margin-bottom: 12px; line-height: 1.5; }
+  pre { font-size: 10px; background: #263238; color: #b2dfdb; padding: 8px; border-radius: 6px; max-height: 180px; overflow: auto; margin-bottom: 12px; }
+  .modal-btns { display: flex; gap: 8px; }
+  .modal-btns button { flex: 1; padding: 10px; border-radius: 8px; font-weight: 800; border: none; cursor: pointer; }
+  .btn-cancel { background: #eceff1; }
+  .btn-ok { background: #004d40; color: #fff; }
+</style>
+</head>
+<body>
+<div id="phone">
+  <div class="preview-flag">預覽版：假資料、不會送出到試算表</div>
+  <div id="sticky-top">
+    <header>
+      <h1>耳帶機台計數登記</h1>
+      <span class="date" id="today"></span>
+    </header>
+    <div class="info-bar">
+      抄表人
+      <select id="reader"><option value="">請選擇</option><option>示範員A</option><option>示範員B</option><option>其他</option></select>
+    </div>
+    <div class="zone-tabs" id="tabs"></div>
+    <div class="progress-row">
+      <div class="progress-bar"><div class="progress-fill" id="pfill" style="width:0"></div></div>
+      <span class="progress-text" id="ptext"></span>
+    </div>
+  </div>
+
+  <div class="notice">📋 輸入機台面板上的<b>計數</b>（倒數分鐘）。上次計數已自動帶入，系統會算出這段時間的運轉分鐘；歸零落帶也會自動判斷。</div>
+  <div id="zones"></div>
+
+  <div class="bottom-bar">
+    <div class="sum" id="sum"></div>
+    <button class="submit-btn" id="submit">確認送出</button>
+  </div>
+
+  <div class="modal-bg" id="modal">
+    <div class="modal">
+      <h2>確認送出</h2>
+      <div class="stats" id="stats"></div>
+      <div class="missing" id="missing"></div>
+      <div style="font-size:11px;color:#777;margin-bottom:4px">預覽：實際會寫進試算表的資料列</div>
+      <pre id="payload"></pre>
+      <div class="modal-btns">
+        <button class="btn-cancel" id="cancel">返回修改</button>
+        <button class="btn-ok" id="ok">送出</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script>
+// ── 規格參數（來源：每日耳帶生產紀錄表右側規格表，正式版改從試算表讀）──
+const SPECS = {
+  'EK05':   { cycle: 2800, kgHr: 0.514 },
+  'EK34':   { cycle: 1800, kgHr: 0.800 },
+  'EK39':   { cycle: 2800, kgHr: 0.514 },
+  'EK39-01':{ cycle: 2800, kgHr: 0.514 },
+  'EK43':   { cycle: 1900, kgHr: 0.758 },
+  'EK45':   { cycle: 2760, kgHr: 0.522 },
+  'EK46':   { cycle: 5000, kgHr: 0.288 },
+  'EK51':   { cycle: 1900, kgHr: 0.758 },
+  'EK53':   { cycle: 2800, kgHr: 0.514 },
+  'EK53-01':{ cycle: 2800, kgHr: 0.514 },
+  'EK57':   { cycle: 5000, kgHr: 0.180 },
+  'EK61':   { cycle: 3500, kgHr: 0.257 },
+  'EK61-01':{ cycle: 3300, kgHr: 0.436 },
+  'EK62':   { cycle: 3200, kgHr: 0.450 },
+  'EK63-01':{ cycle: 3200, kgHr: 0.450 },
+  'EK64':   { cycle: 2900, kgHr: 0.248 },
+};
+// EK57_24h、EK39_24H、EK05_淺咖 等變體 → 暫時對應到基本規格（待確認）
+const baseSpec = s => s.replace(/_.*$/, '');
+
+// ── 機台→規格（來源：紙本 2026.12.4 版）；null = 未裝機，畫面隱藏 ──
+const MACHINE_SPEC = {};
+const setRange = (a, b, s) => { for (let i = a; i <= b; i++) MACHINE_SPEC[i] = s; };
+setRange(31, 36, 'EK57'); MACHINE_SPEC[37] = 'EK57_24h';
+setRange(38, 44, null);
+setRange(45, 58, 'EK39-01');
+setRange(59, 64, 'EK39'); MACHINE_SPEC[65] = 'EK39_24H'; setRange(66, 72, 'EK39');
+setRange(73, 76, 'EK53-01');
+setRange(77, 86, 'EK61');
+setRange(87, 93, 'EK39');
+setRange(94, 134, 'EK46');
+MACHINE_SPEC[135] = 'EK05_淺咖'; setRange(136, 139, null);
+MACHINE_SPEC[140] = 'EK05_粉6'; MACHINE_SPEC[141] = 'EK05_粉6'; MACHINE_SPEC[142] = 'EK05_淺咖';
+
+// ── 假資料：上次計數（取自 12/10 早班紙本，缺的用亂數）──
+const LAST = { 57:703, 58:696, 59:80, 60:45, 61:49, 62:38, 63:74, 66:1518, 67:1615, 68:1520, 69:1540, 70:1523, 71:1521, 72:1586,
+  74:1708, 75:1622, 90:2482, 91:2485, 92:2482, 94:4450, 95:4450, 96:4450, 97:4450, 98:4450, 99:4450, 100:4450,
+  101:3999, 103:3969, 104:3994, 105:3986, 106:3992, 107:3990, 108:3436, 109:3459, 110:3443, 111:3450, 112:3439, 113:3430, 114:1052 };
+let seed = 7; const rnd = () => (seed = (seed * 9301 + 49297) % 233280) / 233280;
+Object.keys(MACHINE_SPEC).forEach(m => {
+  if (MACHINE_SPEC[m] && LAST[m] === undefined) LAST[m] = Math.floor(rnd() * SPECS[baseSpec(MACHINE_SPEC[m])].cycle);
+});
+// ── 假資料：主管在試算表登記的換規格（舊規格必跑到 0 才換）──
+const SPEC_CHANGE = { 58: { from: 'EK39-01', to: 'EK39', date: '12/11' } };
+
+// ── 分頁：兩排一頁 ──
+const ZONES = [];
+for (let s = 31; s <= 136; s += 14) ZONES.push([s, s + 13]);
+
+const state = {}; // m -> { val, stopped }
+const MAX_DAY = 1440; // 一天抄一次，運轉超過 1440 分鐘視為抄錯
+
+function calc(m) {
+  const st = state[m] || {};
+  if (st.stopped) return { stopped: true };
+  if (st.val === undefined || st.val === '') return { empty: true };
+  const now = Number(st.val), last = LAST[m];
+  const chg = SPEC_CHANGE[m];
+  if (chg) {
+    // 舊規格跑到 0：舊段 = 上次計數；新段 = 新規格落帶分鐘 − 本次
+    const oldRun = last, newRun = SPECS[baseSpec(chg.to)].cycle - now;
+    return { run: oldRun + newRun, change: true, oldRun, newRun, err: newRun < 0 || oldRun + newRun > MAX_DAY };
+  }
+  let run = last - now, dropped = false;
+  if (run < -1) { run += SPECS[baseSpec(MACHINE_SPEC[m])].cycle; dropped = true; }
+  return { run, dropped, err: run > MAX_DAY || run < 0 };
+}
+
+function render() {
+  document.getElementById('today').textContent = '2026/12/11（四）';
+  const tabs = document.getElementById('tabs'), zones = document.getElementById('zones');
+  ZONES.forEach(([a, b], zi) => {
+    const ms = []; for (let m = a; m <= b; m++) if (MACHINE_SPEC[m]) ms.push(m);
+    const t = document.createElement('div');
+    t.className = 'zone-tab' + (zi === 0 ? ' active' : '');
+    t.dataset.z = zi;
+    t.innerHTML = `${a}–${b}<span class="cnt" id="cnt${zi}">0/${ms.length}</span>`;
+    t.onclick = () => switchZone(zi);
+    tabs.appendChild(t);
+
+    const z = document.createElement('div');
+    z.className = 'zone-content' + (zi === 0 ? ' active' : '');
+    z.id = 'zone' + zi;
+    [[a, a + 6], [a + 7, b]].forEach(([ra, rb]) => {
+      const rowMs = ms.filter(m => m >= ra && m <= rb);
+      const lbl = document.createElement('div');
+      lbl.className = 'row-label';
+      lbl.textContent = `#${ra}–${rb}` + (rowMs.length ? '' : '（未裝機，已隱藏）');
+      z.appendChild(lbl);
+      rowMs.forEach(m => z.appendChild(card(m)));
+    });
+    zones.appendChild(z);
+  });
+  update();
+}
+
+function card(m) {
+  const chg = SPEC_CHANGE[m];
+  const spec = chg ? chg.to : MACHINE_SPEC[m];
+  const c = document.createElement('div');
+  c.className = 'machine-card'; c.id = 'card' + m;
+  c.innerHTML = `
+    <div class="card-top">
+      <div><span class="machine-num">${m}</span><span class="spec">${spec}</span>
+        ${chg ? `<span class="tag change">今日換規格 ${chg.from}→${chg.to}</span>` : ''}
+        <span class="tag drop" id="drop${m}" style="display:none">落帶</span>
+        <span class="tag err" id="err${m}" style="display:none">請確認</span></div>
+      <div class="run"><div class="v" id="run${m}">—</div><div class="u">運轉分鐘</div></div>
+    </div>
+    <div class="card-body">
+      <div class="field"><label>上次計數</label><div class="last-val">${LAST[m]}<small>12/10</small></div></div>
+      <div class="field"><label>本次計數</label><input type="number" inputmode="numeric" id="in${m}"></div>
+      <button class="stop-btn" id="stop${m}">停機</button>
+    </div>
+    <div class="hint" id="hint${m}"></div>`;
+  c.querySelector('input').oninput = e => { (state[m] = state[m] || {}).val = e.target.value; update(); };
+  c.querySelector('.stop-btn').onclick = () => {
+    const s = (state[m] = state[m] || {}); s.stopped = !s.stopped;
+    const inp = document.getElementById('in' + m); inp.disabled = s.stopped; if (s.stopped) { inp.value = ''; s.val = ''; }
+    update();
+  };
+  return c;
+}
+
+function switchZone(zi) {
+  document.querySelectorAll('.zone-tab').forEach(t => t.classList.toggle('active', +t.dataset.z === zi));
+  document.querySelectorAll('.zone-content').forEach((z, i) => z.classList.toggle('active', i === zi));
+  window.scrollTo(0, 0);
+}
+
+function update() {
+  let total = 0, done = 0, stopped = 0, runSum = 0;
+  ZONES.forEach(([a, b], zi) => {
+    let zt = 0, zd = 0;
+    for (let m = a; m <= b; m++) {
+      if (!MACHINE_SPEC[m]) continue;
+      zt++; total++;
+      const r = calc(m), card = document.getElementById('card' + m), v = document.getElementById('run' + m), hint = document.getElementById('hint' + m);
+      card.className = 'machine-card';
+      document.getElementById('drop' + m).style.display = r.dropped ? '' : 'none';
+      document.getElementById('err' + m).style.display = r.err ? '' : 'none';
+      document.getElementById('stop' + m).classList.toggle('on', !!r.stopped);
+      hint.textContent = '';
+      if (r.stopped) { card.classList.add('stopped'); v.textContent = '停機'; v.className = 'v bad'; zd++; stopped++; }
+      else if (r.empty) { v.textContent = '—'; v.className = 'v'; }
+      else {
+        zd++; runSum += Math.max(0, r.run);
+        v.textContent = r.run; v.className = 'v ' + (r.err ? 'bad' : 'ok');
+        card.classList.add(r.err ? 'warn' : 'filled');
+        if (r.change) hint.textContent = `舊規格 ${r.oldRun} 分 ＋ 新規格 ${r.newRun} 分`;
+        if (r.err) hint.textContent = (hint.textContent ? hint.textContent + '；' : '') + '運轉分鐘不合理（超過一天或為負），請再看一次面板';
+      }
+    }
+    done += zd;
+    const cnt = document.getElementById('cnt' + zi);
+    cnt.textContent = `${zd}/${zt}`;
+    cnt.parentElement.classList.toggle('done', zd === zt);
+  });
+  document.getElementById('pfill').style.width = (done / total * 100) + '%';
+  document.getElementById('ptext').textContent = `${done} / ${total} 台`;
+  document.getElementById('sum').innerHTML = `已填 <b>${done - stopped}</b>　停機 <b>${stopped}</b>　未填 <b>${total - done}</b>`;
+  return { total, done, stopped };
+}
+
+document.getElementById('submit').onclick = () => {
+  const s = update();
+  const missing = [];
+  Object.keys(MACHINE_SPEC).forEach(m => { if (MACHINE_SPEC[m] && calc(m).empty) missing.push(m); });
+  document.getElementById('stats').innerHTML =
+    `<div class="stat"><b style="color:#2e7d32">${s.done - s.stopped}</b><span>已填</span></div>
+     <div class="stat"><b style="color:#c62828">${s.stopped}</b><span>停機</span></div>
+     <div class="stat"><b style="color:#f57c00">${s.total - s.done}</b><span>未填</span></div>`;
+  document.getElementById('missing').textContent = missing.length ? `未填機台：${missing.slice(0, 30).join('、')}${missing.length > 30 ? '…' : ''}` : '';
+  const rows = [];
+  Object.keys(MACHINE_SPEC).forEach(m => {
+    if (!MACHINE_SPEC[m]) return;
+    const r = calc(m); if (r.empty) return;
+    const chg = SPEC_CHANGE[m];
+    if (chg && !r.stopped) {
+      rows.push(['2026/12/11', m, chg.from, LAST[m], 0, r.oldRun, '']);
+      rows.push(['2026/12/11', m, chg.to, SPECS[baseSpec(chg.to)].cycle, Number(state[m].val), r.newRun, '']);
+    } else {
+      rows.push(['2026/12/11', m, MACHINE_SPEC[m], LAST[m], r.stopped ? '' : Number(state[m].val), r.stopped ? '' : r.run, r.stopped ? '停機' : '']);
+    }
+  });
+  document.getElementById('payload').textContent = '日期, 機台, 規格, 上次計數, 本次計數, 運轉分鐘, 停機\n' + rows.map(r => r.join(', ')).join('\n');
+  document.getElementById('modal').classList.add('show');
+};
+document.getElementById('cancel').onclick = () => document.getElementById('modal').classList.remove('show');
+document.getElementById('ok').onclick = () => { alert('預覽版不會真的送出'); document.getElementById('modal').classList.remove('show'); };
+
+render();
+</script>
+</body>
+</html>
