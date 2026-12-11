@@ -39,51 +39,35 @@
   .row-label { font-size: 12px; color: #607d8b; font-weight: 700; margin: 14px 2px 6px; }
   .zone-content { display: none; padding: 4px 12px 120px; }
   .zone-content.active { display: block; }
-  /* 預覽：精簡卡片（上次計數縮成一行，貼在輸入框上方） */
-  .last-line { display: none; font-size: 12px; color: #78909c; margin-bottom: 2px; }
-  .last-line b { font-size: 14px; color: #455a64; }
-  body.compact .machine-card { padding: 8px 10px; margin-bottom: 6px; }
-  body.compact .card-grid { grid-template-columns: 54px 1fr 70px; row-gap: 3px; grid-template-areas: "num inp run" "tags tags tags" "hint hint hint"; }
-  body.compact .a-last { display: none; }
-  body.compact .a-inp > label { display: none; }
-  body.compact .last-line { display: block; }
-  body.compact .machine-num { font-size: 24px; }
-  body.compact .spec { font-size: 11px; padding: 1px 4px; }
-  body.compact .field input { padding: 5px 8px; }
-  body.compact .a-run .v { font-size: 22px; }
-  /* 預覽：可收起的說明 */
-  .notice-toggle { display: none; cursor: pointer; font-weight: 700; }
-  body.fold-notice .notice-toggle { display: block; }
-  body.fold-notice #help.folded .notice-body { display: none; }
-  .pv-bar { display: none; background: #ffe0b2; padding: 6px 8px; font-size: 12px; gap: 6px; flex-wrap: wrap; align-items: center; justify-content: center; }
-  body.pv .pv-bar { display: flex; }
-  .pv-bar button { border: 1.5px solid #ff6f00; background: #fff; color: #e65100; border-radius: 14px; padding: 3px 10px; font-weight: 800; font-size: 12px; }
-  .pv-bar button.on { background: #ff6f00; color: #fff; }
+  /* 說明框：看過一次後收成一行，可點開 */
+  .notice-toggle { cursor: pointer; font-weight: 700; }
+  #help.folded .notice-body { display: none; }
+  #help:not(.folded) .notice-toggle { display: none; }
   #loading { text-align: center; padding: 60px 20px; color: #607d8b; }
 
-  .machine-card { background: #fff; border-radius: 10px; margin-bottom: 9px; padding: 12px 14px; box-shadow: 0 1px 3px rgba(0,0,0,.08); border-left: 4px solid #00796b; }
+  .machine-card { background: #fff; border-radius: 10px; margin-bottom: 6px; padding: 8px 10px; box-shadow: 0 1px 3px rgba(0,0,0,.08); border-left: 4px solid #00796b; }
   .machine-card.filled { border-left-color: #2e7d32; }
   .machine-card.warn { border-left-color: #f57c00; background: #fff8e1; }
-  .card-grid { display: grid; column-gap: 12px; row-gap: 6px; align-items: center; grid-template-columns: 68px 1fr 80px;
-    grid-template-areas: "num last run" "num inp run" "tags tags tags" "hint hint hint"; }
+  /* 精簡卡片：機台號｜上次（小字）＋本次輸入｜運轉分鐘 */
+  .card-grid { display: grid; column-gap: 12px; row-gap: 3px; align-items: center; grid-template-columns: 54px 1fr 70px;
+    grid-template-areas: "num inp run" "tags tags tags" "hint hint hint"; }
   .a-num { grid-area: num; text-align: center; }
-  .a-last { grid-area: last; } .a-inp { grid-area: inp; } .a-run { grid-area: run; text-align: right; }
+  .a-inp { grid-area: inp; } .a-run { grid-area: run; text-align: right; }
   .a-tags { grid-area: tags; } .a-hint { grid-area: hint; font-size: 11px; color: #e65100; }
   .a-hint:empty { display: none; }
-  .machine-num { display: block; font-size: 30px; font-weight: 900; color: #004d40; line-height: 1; }
-  .spec { display: inline-block; font-size: 12px; font-weight: 700; color: #455a64; background: #eceff1; border-radius: 4px; padding: 2px 6px; margin-top: 4px; }
+  .machine-num { display: block; font-size: 24px; font-weight: 900; color: #004d40; line-height: 1; }
+  .spec { display: inline-block; font-size: 11px; font-weight: 700; color: #455a64; background: #eceff1; border-radius: 4px; padding: 1px 4px; margin-top: 4px; }
   .tag { display: inline-block; font-size: 11px; font-weight: 700; border-radius: 4px; padding: 2px 6px; margin-right: 4px; }
   .tag.change { background: #e1bee7; color: #4a148c; }
   .tag.drop { background: #bbdefb; color: #0d47a1; }
   .tag.err { background: #ffcdd2; color: #b71c1c; }
   .tag.first { background: #eceff1; color: #455a64; }
-  .a-run .v { font-size: 28px; font-weight: 800; color: #bbb; }
+  .a-run .v { font-size: 22px; font-weight: 800; color: #bbb; }
   .a-run .v.ok { color: #2e7d32; } .a-run .v.bad { color: #c62828; }
   .a-run .u { font-size: 11px; color: #888; }
-  .field label { display: block; font-size: 10px; color: #999; margin-bottom: 3px; font-weight: 700; }
-  .last-val { font-size: 16px; color: #444; padding: 7px 10px; background: #f5f5f5; border-radius: 6px; font-weight: 700; }
-  .last-val small { font-size: 10px; color: #999; font-weight: 400; margin-left: 4px; }
-  .field input { width: 100%; font-size: 18px; font-weight: 800; padding: 7px 10px; border: 2px solid #b2dfdb; border-radius: 6px; color: #004d40; outline: none; -moz-appearance: textfield; }
+  .last-line { font-size: 12px; color: #78909c; margin-bottom: 2px; }
+  .last-line b { font-size: 14px; color: #455a64; }
+  .field input { width: 100%; font-size: 18px; font-weight: 800; padding: 5px 8px; border: 2px solid #b2dfdb; border-radius: 6px; color: #004d40; outline: none; -moz-appearance: textfield; }
   .field input::-webkit-outer-spin-button, .field input::-webkit-inner-spin-button { -webkit-appearance: none; }
   .field input:focus { border-color: #00796b; }
 
@@ -114,10 +98,6 @@
 <body>
 <div id="phone">
   <div class="demo-flag" id="demo-flag" style="display:none" data-i18n="demo"></div>
-  <div class="pv-bar">
-    卡片 <button data-pv="card" data-v="std">標準</button><button data-pv="card" data-v="compact">精簡</button>
-    　說明 <button data-pv="notice" data-v="fixed">常駐</button><button data-pv="notice" data-v="fold">可收起</button>
-  </div>
   <div id="sticky-top">
     <header>
       <h1 data-i18n="title"></h1>
@@ -200,7 +180,7 @@ const T = {
     loadFail: '❌ 讀取失敗：', reload: '重新整理',
     warnHead: '⚠ 請主管檢查試算表：',
     noMachine: '（未裝機）',
-    lastLbl: '上次計數', nowLbl: '本次計數', runUnit: '運轉分鐘', noRecord: '無紀錄', lastShort: '上次',
+    runUnit: '運轉分鐘', noRecord: '無紀錄', lastShort: '上次',
     tagChange: '今日換規格', tagFirst: '首次抄表', tagDrop: '落帶', tagErr: '請確認',
     hintFirst: '首次抄表，下次起才算運轉分鐘',
     hintChange: (o, n) => `舊規格 ${o} 分 ＋ 新規格 ${n} 分`,
@@ -237,7 +217,7 @@ const T = {
     loadFail: '❌ Tải thất bại: ', reload: 'Tải lại',
     warnHead: '⚠ Nhờ quản lý kiểm tra bảng tính:',
     noMachine: ' (chưa lắp máy)',
-    lastLbl: 'Số lần trước', nowLbl: 'Số lần này', runUnit: 'Phút chạy', noRecord: 'Chưa có', lastShort: 'Lần trước',
+    runUnit: 'Phút chạy', noRecord: 'Chưa có', lastShort: 'Lần trước',
     tagChange: 'Đổi quy cách hôm nay', tagFirst: 'Ghi lần đầu', tagDrop: 'Xuống băng', tagErr: 'Kiểm tra lại',
     hintFirst: 'Ghi lần đầu, từ lần sau mới tính phút chạy',
     hintChange: (o, n) => `Quy cách cũ ${o} phút + quy cách mới ${n} phút`,
@@ -347,8 +327,7 @@ function card(m) {
   c.innerHTML = `
     <div class="card-grid">
       <div class="a-num"><span class="machine-num">${m.id}</span><span class="spec">${m.spec}</span></div>
-      <div class="a-last field"><label data-i18n="lastLbl"></label><div class="last-val">${lastCount}<small>${lastDate}</small></div></div>
-      <div class="a-inp field"><label data-i18n="nowLbl"></label><div class="last-line"><span data-i18n="lastShort"></span> <b>${lastCount}</b>　${lastDate}</div><input type="number" inputmode="numeric" enterkeyhint="next" id="in${m.id}"></div>
+      <div class="a-inp field"><div class="last-line"><span data-i18n="lastShort"></span> <b>${lastCount}</b>　${lastDate}</div><input type="number" inputmode="numeric" enterkeyhint="next" id="in${m.id}"></div>
       <div class="a-run"><div class="v" id="run${m.id}">—</div><div class="u" data-i18n="runUnit"></div></div>
       <div class="a-tags">${m.change ? `<span class="tag change"><span data-i18n="tagChange"></span> ${m.change.from}→${m.change.to}</span>` : ''}${m.last ? '' : '<span class="tag first" data-i18n="tagFirst"></span>'}<span class="tag drop" id="drop${m.id}" style="display:none" data-i18n="tagDrop"></span><span class="tag err" id="err${m.id}" style="display:none" data-i18n="tagErr"></span></div>
       <div class="a-hint" id="hint${m.id}"></div>
@@ -487,20 +466,6 @@ function showResult(reader) {
 }
 $('result-close').onclick = () => location.reload();
 
-// ── 預覽切換：網址加 ?preview=1（定案後移除）──
-const PV = new URLSearchParams(location.search).has('preview');
-function setPv(kind, v) {
-  if (kind === 'card') document.body.classList.toggle('compact', v === 'compact');
-  if (kind === 'notice') document.body.classList.toggle('fold-notice', v === 'fold');
-  document.querySelectorAll(`.pv-bar button[data-pv="${kind}"]`).forEach(b => b.classList.toggle('on', b.dataset.v === v));
-  localStorage.setItem('earband-pv-' + kind, v);
-}
-if (PV) {
-  document.body.classList.add('pv');
-  document.querySelectorAll('.pv-bar button').forEach(b => b.onclick = () => setPv(b.dataset.pv, b.dataset.v));
-  setPv('card', localStorage.getItem('earband-pv-card') || 'std');
-  setPv('notice', localStorage.getItem('earband-pv-notice') || 'fixed');
-}
 // 可收起的說明：看過一次後預設收起
 const help = $('help');
 if (localStorage.getItem('earband-help-seen')) help.classList.add('folded');
