@@ -570,8 +570,12 @@ applyLang();
   DATA.machines.forEach(m => { if (m.todayValue !== null && m.todayValue !== undefined) inputs[m.id] = String(m.todayValue); });
   if (draft) Object.assign(inputs, draft.inputs);
   $('reader').value = (draft && draft.reader) || localStorage.getItem(READER_KEY) || '';
+  // 整頁都沒有機台（全部未裝機）的分頁不顯示；裝機後自動出現
+  const visible = ZONES.filter(([a, b]) => DATA.machines.some(m => m.id >= a && m.id <= b));
+  ZONES.splice(0, ZONES.length, ...visible);
   render();
-  if (draft) note = { key: 'draftRestored', args: [Object.values(draft.inputs).filter(v => v !== '' && v !== undefined).length] };
+  const draftCount = draft ? Object.values(draft.inputs).filter(v => v !== '' && v !== undefined).length : 0;
+  if (draftCount) note = { key: 'draftRestored', args: [draftCount] };
   else if (DATA.machines.some(m => m.todayValue !== null && m.todayValue !== undefined)) note = { key: 'sentToday' };
   if (note) $('draft-note').style.display = '';
   applyLang();
