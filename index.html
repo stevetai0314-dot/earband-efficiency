@@ -48,6 +48,11 @@
   .machine-card { background: #fff; border-radius: 10px; margin-bottom: 6px; padding: 8px 10px; box-shadow: 0 1px 3px rgba(0,0,0,.08); border-left: 4px solid #00796b; }
   .machine-card.filled { border-left-color: #2e7d32; }
   .machine-card.warn { border-left-color: #f57c00; background: #fff8e1; }
+  .idle-card { display: flex; align-items: center; gap: 12px; background: #eceff1; border: 1.5px dashed #b0bec5; border-radius: 10px; margin-bottom: 6px; padding: 6px 10px; color: #78909c; }
+  .idle-card .machine-num { width: 54px; text-align: center; color: #90a4ae; font-size: 20px; }
+  .idle-card .why { font-size: 12px; line-height: 1.4; }
+  .zone-note { margin: 10px 2px 0; padding: 10px 12px; background: #eceff1; border: 1.5px solid #cfd8dc; border-radius: 8px; font-size: 12px; color: #455a64; line-height: 1.5; }
+  .zone-tab .cnt.none { background: #cfd8dc; color: #607d8b; }
   /* 精簡卡片：機台號｜上次（小字）＋本次輸入｜運轉分鐘 */
   .card-grid { display: grid; column-gap: 12px; row-gap: 3px; align-items: center; grid-template-columns: 54px 1fr 70px;
     grid-template-areas: "num inp run" "tags tags tags" "hint hint hint"; }
@@ -197,7 +202,9 @@ const T = {
     loading: '讀取中…',
     loadFail: '❌ 讀取失敗：', reload: '重新整理',
     warnHead: '⚠ 請主管檢查試算表：',
-    noMachine: '（未裝機）',
+    idleWhy: '根據總表無規格，未在生產',
+    zoneIdle: '此頁機台根據總表都無規格，未在生產。若現場有在運轉，請通知主管更新「機台規格」。',
+    tabNone: '無規格',
     runUnit: '運轉分鐘', noRecord: '無紀錄', lastShort: '上次',
     tagChange: '今日換規格', tagFirst: '首次抄表', tagDrop: '落帶', tagErr: '請確認',
     hintFirst: '首次抄表，下次起才算運轉分鐘',
@@ -241,7 +248,9 @@ const T = {
     loading: 'Đang tải…',
     loadFail: '❌ Tải thất bại: ', reload: 'Tải lại',
     warnHead: '⚠ Nhờ quản lý kiểm tra bảng tính:',
-    noMachine: ' (chưa lắp máy)',
+    idleWhy: 'Theo bảng tổng: không có quy cách, không sản xuất',
+    zoneIdle: 'Theo bảng tổng, các máy ở trang này đều không có quy cách, không sản xuất. Nếu máy đang chạy, hãy báo quản lý cập nhật «quy cách máy».',
+    tabNone: 'Không QC',
     runUnit: 'Phút chạy', noRecord: 'Chưa có', lastShort: 'Lần trước',
     tagChange: 'Đổi quy cách hôm nay', tagFirst: 'Ghi lần đầu', tagDrop: 'Xuống băng', tagErr: 'Kiểm tra lại',
     hintFirst: 'Ghi lần đầu, từ lần sau mới tính phút chạy',
@@ -337,18 +346,29 @@ function render() {
     tabs.appendChild(tb);
     const z = document.createElement('div');
     z.className = 'zone-content' + (zi === 0 ? ' active' : '');
+    if (!ms.length) z.innerHTML = '<div class="zone-note" data-i18n="zoneIdle"></div>';
+    const byId = Object.fromEntries(ms.map(m => [m.id, m]));
     [[a, a + 6], [a + 7, b]].forEach(([ra, rb]) => {
-      const rowMs = ms.filter(m => m.id >= ra && m.id <= rb);
       const lbl = document.createElement('div');
       lbl.className = 'row-label';
-      lbl.innerHTML = `#${ra}–${rb}` + (rowMs.length ? '' : '<span data-i18n="noMachine"></span>');
+      lbl.textContent = `#${ra}–${rb}`;
       z.appendChild(lbl);
-      rowMs.forEach(m => z.appendChild(card(m)));
+      for (let id = ra; id <= rb; id++) z.appendChild(byId[id] ? card(byId[id]) : idleCard(id));
     });
     zones.appendChild(z);
   });
   $('loading').style.display = 'none';
   $('submit').disabled = false;
+  const first = ZONES.findIndex(([a, b]) => DATA.machines.some(m => m.id >= a && m.id <= b));
+  if (first > 0) switchZone(first);
+}
+
+// 總表（機台規格）沒有規格的機台：顯示但不能輸入
+function idleCard(id) {
+  const c = document.createElement('div');
+  c.className = 'idle-card';
+  c.innerHTML = `<span class="machine-num">${id}</span><span class="why" data-i18n="idleWhy"></span>`;
+  return c;
 }
 
 function card(m) {
@@ -371,7 +391,7 @@ function card(m) {
   inp.onkeydown = e => {
     if (e.key !== 'Enter') return;
     e.preventDefault();
-    const all = [...document.querySelectorAll('.zone-content.active input')];
+    const all = [...inp.closest('.zone-content').querySelectorAll('input')];
     const next = all[all.indexOf(inp) + 1];
     if (next) next.focus(); else inp.blur();
   };
@@ -424,7 +444,8 @@ function update() {
     });
     done += zd;
     const cnt = $('cnt' + zi);
-    cnt.textContent = `${zd}/${zt}`;
+    cnt.textContent = zt ? `${zd}/${zt}` : t('tabNone');
+    cnt.classList.toggle('none', !zt);
     cnt.parentElement.classList.toggle('done', zt > 0 && zd === zt);
   });
   $('pfill').style.width = (total ? done / total * 100 : 0) + '%';
@@ -570,9 +591,6 @@ applyLang();
   DATA.machines.forEach(m => { if (m.todayValue !== null && m.todayValue !== undefined) inputs[m.id] = String(m.todayValue); });
   if (draft) Object.assign(inputs, draft.inputs);
   $('reader').value = (draft && draft.reader) || localStorage.getItem(READER_KEY) || '';
-  // 整頁都沒有機台（全部未裝機）的分頁不顯示；裝機後自動出現
-  const visible = ZONES.filter(([a, b]) => DATA.machines.some(m => m.id >= a && m.id <= b));
-  ZONES.splice(0, ZONES.length, ...visible);
   render();
   const draftCount = draft ? Object.values(draft.inputs).filter(v => v !== '' && v !== undefined).length : 0;
   if (draftCount) note = { key: 'draftRestored', args: [draftCount] };
