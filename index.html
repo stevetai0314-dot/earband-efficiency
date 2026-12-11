@@ -1,0 +1,366 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>耳帶機台計數登記</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "Microsoft JhengHei", sans-serif; background: #cfd8dc; color: #1a1a2e; min-height: 100vh; }
+  #phone { max-width: 420px; margin: 0 auto; background: #f0f2f5; min-height: 100vh; box-shadow: 0 0 24px rgba(0,0,0,.2); }
+  .demo-flag { background: #ff6f00; color: #fff; font-size: 11px; text-align: center; padding: 3px; font-weight: 700; }
+
+  #sticky-top { position: sticky; top: 0; z-index: 100; background: #fff; box-shadow: 0 2px 8px rgba(0,0,0,.15); }
+  header { background: #004d40; color: #fff; padding: 10px 16px; display: flex; align-items: center; justify-content: space-between; }
+  header h1 { font-size: 16px; font-weight: 800; }
+  header .date { font-size: 12px; opacity: .85; }
+  .info-bar { background: #00695c; color: rgba(255,255,255,.85); font-size: 12px; padding: 6px 16px; display: flex; gap: 8px; align-items: center; }
+  .info-bar input { border: 2px solid transparent; border-radius: 6px; padding: 4px 8px; font-weight: 700; color: #004d40; font-size: 14px; width: 160px; outline: none; }
+  .info-bar input.need { border-color: #ff5252; background: #ffebee; }
+  .info-bar .req { color: #ffab91; font-weight: 700; }
+
+  .zone-tabs { display: flex; overflow-x: auto; background: #e0f2f1; border-bottom: 2px solid #b2dfdb; scrollbar-width: none; }
+  .zone-tab { flex: 0 0 auto; padding: 9px 10px 7px; color: #00796b; font-size: 13px; font-weight: 700; cursor: pointer; border-bottom: 3px solid transparent; margin-bottom: -2px; white-space: nowrap; }
+  .zone-tab.active { color: #004d40; border-bottom-color: #004d40; background: #fff; }
+  .zone-tab .cnt { font-size: 10px; background: #b2dfdb; border-radius: 8px; padding: 0 5px; margin-left: 3px; }
+  .zone-tab.active .cnt { background: #004d40; color: #fff; }
+  .zone-tab.done .cnt { background: #2e7d32; color: #fff; }
+  .progress-row { display: flex; align-items: center; gap: 10px; padding: 6px 14px; background: #f5f5f5; border-bottom: 1px solid #e0e0e0; }
+  .progress-bar { flex: 1; background: #e0e0e0; height: 6px; border-radius: 3px; overflow: hidden; }
+  .progress-fill { height: 100%; background: linear-gradient(90deg, #00796b, #4db6ac); transition: width .3s; }
+  .progress-text { font-size: 12px; color: #555; }
+
+  .notice { margin: 10px 12px 2px; padding: 10px 12px; background: #fff8e1; border: 1.5px solid #ffe082; border-radius: 8px; font-size: 12px; color: #5d4037; line-height: 1.5; }
+  .notice.ok { background: #e8f5e9; border-color: #a5d6a7; color: #1b5e20; }
+  .notice.bad { background: #ffebee; border-color: #ef9a9a; color: #b71c1c; }
+  .row-label { font-size: 12px; color: #607d8b; font-weight: 700; margin: 14px 2px 6px; }
+  .zone-content { display: none; padding: 4px 12px 120px; }
+  .zone-content.active { display: block; }
+  #loading { text-align: center; padding: 60px 20px; color: #607d8b; }
+
+  .machine-card { background: #fff; border-radius: 10px; margin-bottom: 9px; padding: 12px 14px; box-shadow: 0 1px 3px rgba(0,0,0,.08); border-left: 4px solid #00796b; }
+  .machine-card.filled { border-left-color: #2e7d32; }
+  .machine-card.warn { border-left-color: #f57c00; background: #fff8e1; }
+  .card-grid { display: grid; column-gap: 12px; row-gap: 6px; align-items: center; grid-template-columns: 68px 1fr 80px;
+    grid-template-areas: "num last run" "num inp run" "tags tags tags" "hint hint hint"; }
+  .a-num { grid-area: num; text-align: center; }
+  .a-last { grid-area: last; } .a-inp { grid-area: inp; } .a-run { grid-area: run; text-align: right; }
+  .a-tags { grid-area: tags; } .a-hint { grid-area: hint; font-size: 11px; color: #e65100; }
+  .a-hint:empty { display: none; }
+  .machine-num { display: block; font-size: 30px; font-weight: 900; color: #004d40; line-height: 1; }
+  .spec { display: inline-block; font-size: 12px; font-weight: 700; color: #455a64; background: #eceff1; border-radius: 4px; padding: 2px 6px; margin-top: 4px; }
+  .tag { display: inline-block; font-size: 11px; font-weight: 700; border-radius: 4px; padding: 2px 6px; margin-right: 4px; }
+  .tag.change { background: #e1bee7; color: #4a148c; }
+  .tag.drop { background: #bbdefb; color: #0d47a1; }
+  .tag.err { background: #ffcdd2; color: #b71c1c; }
+  .tag.first { background: #eceff1; color: #455a64; }
+  .a-run .v { font-size: 28px; font-weight: 800; color: #bbb; }
+  .a-run .v.ok { color: #2e7d32; } .a-run .v.bad { color: #c62828; }
+  .a-run .u { font-size: 11px; color: #888; }
+  .field label { display: block; font-size: 10px; color: #999; margin-bottom: 3px; font-weight: 700; }
+  .last-val { font-size: 16px; color: #444; padding: 7px 10px; background: #f5f5f5; border-radius: 6px; font-weight: 700; }
+  .last-val small { font-size: 10px; color: #999; font-weight: 400; margin-left: 4px; }
+  .field input { width: 100%; font-size: 18px; font-weight: 800; padding: 7px 10px; border: 2px solid #b2dfdb; border-radius: 6px; color: #004d40; outline: none; -moz-appearance: textfield; }
+  .field input::-webkit-outer-spin-button, .field input::-webkit-inner-spin-button { -webkit-appearance: none; }
+  .field input:focus { border-color: #00796b; }
+
+  .bottom-bar { position: fixed; bottom: 0; left: 50%; transform: translateX(-50%); width: 100%; max-width: 420px; background: #fff; padding: 12px 14px; box-shadow: 0 -2px 8px rgba(0,0,0,.12); display: flex; gap: 10px; align-items: center; }
+  .bottom-bar .sum { flex: 1; font-size: 12px; color: #555; line-height: 1.4; }
+  .submit-btn { padding: 12px 22px; background: #004d40; color: #fff; border: none; border-radius: 8px; font-size: 15px; font-weight: 800; cursor: pointer; }
+  .submit-btn:disabled { background: #90a4ae; }
+
+  .modal-bg { display: none; position: fixed; inset: 0; background: rgba(0,0,0,.5); z-index: 200; align-items: center; justify-content: center; }
+  .modal-bg.show { display: flex; }
+  .modal { background: #fff; border-radius: 12px; width: 92%; max-width: 380px; padding: 18px; max-height: 85vh; overflow: auto; }
+  .modal h2 { font-size: 17px; margin-bottom: 12px; color: #004d40; }
+  .stats { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-bottom: 12px; }
+  .stat { background: #f5f5f5; border-radius: 8px; padding: 8px; text-align: center; }
+  .stat b { display: block; font-size: 20px; } .stat span { font-size: 11px; color: #777; }
+  .sec { font-size: 12px; margin-bottom: 10px; line-height: 1.6; }
+  .sec b { display: block; }
+  .big { font-size: 15px; margin-bottom: 12px; line-height: 1.6; }
+  .big b { font-size: 26px; color: #004d40; }
+  .modal-err { font-size: 13px; color: #b71c1c; background: #ffebee; border-radius: 6px; padding: 8px; margin-bottom: 10px; display: none; }
+  .modal-btns { display: flex; gap: 8px; }
+  .modal-btns button { flex: 1; padding: 10px; border-radius: 8px; font-weight: 800; border: none; cursor: pointer; font-size: 14px; }
+  .btn-cancel { background: #eceff1; } .btn-ok { background: #004d40; color: #fff; }
+  .btn-ok:disabled { background: #90a4ae; }
+</style>
+</head>
+<body>
+<div id="phone">
+  <div class="demo-flag" id="demo-flag" style="display:none">示範模式：假資料，不會寫入試算表</div>
+  <div id="sticky-top">
+    <header><h1>耳帶機台計數登記</h1><span class="date" id="today"></span></header>
+    <div class="info-bar">
+      抄表人<span class="req">*</span>
+      <input id="reader" list="reader-list" placeholder="選擇或輸入姓名" autocomplete="off">
+      <datalist id="reader-list"></datalist>
+    </div>
+    <div class="zone-tabs" id="tabs"></div>
+    <div class="progress-row">
+      <div class="progress-bar"><div class="progress-fill" id="pfill" style="width:0"></div></div>
+      <span class="progress-text" id="ptext"></span>
+    </div>
+  </div>
+
+  <div class="notice">📋 輸入機台面板上的<b>計數</b>（倒數分鐘）。上次計數已自動帶入，系統會算出運轉分鐘；歸零落帶也會自動判斷。沒抄的機台留空即可。</div>
+  <div class="notice ok" id="draft-note" style="display:none"></div>
+  <div class="notice bad" id="warn-note" style="display:none"></div>
+  <div id="loading">讀取中…</div>
+  <div id="zones"></div>
+
+  <div class="bottom-bar">
+    <div class="sum" id="sum"></div>
+    <button class="submit-btn" id="submit" disabled>確認送出</button>
+  </div>
+
+  <div class="modal-bg" id="confirm">
+    <div class="modal">
+      <h2>確認送出</h2>
+      <div class="stats" id="stats"></div>
+      <div id="confirm-detail"></div>
+      <div class="modal-err" id="confirm-err"></div>
+      <div class="modal-btns">
+        <button class="btn-cancel" id="cancel">返回修改</button>
+        <button class="btn-ok" id="ok">送出</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="modal-bg" id="result">
+    <div class="modal">
+      <h2 style="color:#2e7d32">✅ 送出完成</h2>
+      <div id="result-body"></div>
+      <div class="modal-btns"><button class="btn-ok" id="result-close">關閉</button></div>
+    </div>
+  </div>
+</div>
+
+<script src="calc.js"></script>
+<script src="demo.js"></script>
+<script>
+// ── 部署後把 Apps Script 網路應用程式網址貼在這裡 ──
+const GAS_URL = '';
+
+const DEMO = !GAS_URL || new URLSearchParams(location.search).has('demo');
+const DRAFT_KEY = 'earband-draft';
+const READER_KEY = 'earband-reader';
+const ZONES = [];
+for (let s = 31; s <= 129; s += 14) ZONES.push([s, s + 13]);
+
+let DATA = null;      // doGet 回傳
+let inputs = {};      // 機台號 → 輸入字串
+const $ = id => document.getElementById(id);
+const listText = a => a.slice(0, 40).join('、') + (a.length > 40 ? '…' : '');
+
+// ── 草稿 ──
+function loadDraft(today) {
+  try {
+    const d = JSON.parse(localStorage.getItem(DRAFT_KEY) || 'null');
+    if (d && d.date === today) return d;
+    localStorage.removeItem(DRAFT_KEY);
+  } catch (e) {}
+  return null;
+}
+function saveDraft() {
+  localStorage.setItem(DRAFT_KEY, JSON.stringify({ date: DATA.today, reader: $('reader').value, inputs }));
+}
+
+// ── 載入 ──
+async function load() {
+  if (DEMO) { $('demo-flag').style.display = ''; return JSON.parse(JSON.stringify(window.EAR_DEMO)); }
+  const res = await fetch(GAS_URL, { credentials: 'omit', redirect: 'follow' });
+  const data = await res.json();
+  if (data.status !== 'ok') throw new Error(data.message || '讀取失敗');
+  return data;
+}
+
+function weekday(d) { return '日一二三四五六'[new Date(d.replace(/\//g, '-') + 'T00:00:00').getDay()]; }
+
+function render() {
+  $('today').textContent = `${DATA.today}（${weekday(DATA.today)}）`;
+  $('reader-list').innerHTML = DATA.readers.map(r => `<option value="${r}">`).join('');
+  if (DATA.warnings && DATA.warnings.length) {
+    $('warn-note').innerHTML = '⚠ 請主管檢查試算表：<br>' + DATA.warnings.join('<br>');
+    $('warn-note').style.display = '';
+  }
+  const byId = {}; DATA.machines.forEach(m => { byId[m.id] = m; });
+  const tabs = $('tabs'), zones = $('zones');
+  ZONES.forEach(([a, b], zi) => {
+    const ms = DATA.machines.filter(m => m.id >= a && m.id <= b);
+    const t = document.createElement('div');
+    t.className = 'zone-tab' + (zi === 0 ? ' active' : '');
+    t.dataset.z = zi;
+    t.innerHTML = `${a}–${b}<span class="cnt" id="cnt${zi}">0/${ms.length}</span>`;
+    t.onclick = () => switchZone(zi);
+    tabs.appendChild(t);
+    const z = document.createElement('div');
+    z.className = 'zone-content' + (zi === 0 ? ' active' : '');
+    [[a, a + 6], [a + 7, b]].forEach(([ra, rb]) => {
+      const rowMs = ms.filter(m => m.id >= ra && m.id <= rb);
+      const lbl = document.createElement('div');
+      lbl.className = 'row-label';
+      lbl.textContent = `#${ra}–${rb}` + (rowMs.length ? '' : '（未裝機）');
+      z.appendChild(lbl);
+      rowMs.forEach(m => z.appendChild(card(m)));
+    });
+    zones.appendChild(z);
+  });
+  $('loading').style.display = 'none';
+  $('submit').disabled = false;
+  update();
+}
+
+function card(m) {
+  const c = document.createElement('div');
+  c.className = 'machine-card'; c.id = 'card' + m.id;
+  const lastHtml = m.last ? `${m.last.count}<small>${m.last.date.slice(5)}</small>` : '—<small>無紀錄</small>';
+  c.innerHTML = `
+    <div class="card-grid">
+      <div class="a-num"><span class="machine-num">${m.id}</span><span class="spec">${m.spec}</span></div>
+      <div class="a-last field"><label>上次計數</label><div class="last-val">${lastHtml}</div></div>
+      <div class="a-inp field"><label>本次計數</label><input type="number" inputmode="numeric" id="in${m.id}"></div>
+      <div class="a-run"><div class="v" id="run${m.id}">—</div><div class="u">運轉分鐘</div></div>
+      <div class="a-tags">${m.change ? `<span class="tag change">今日換規格 ${m.change.from}→${m.change.to}</span>` : ''}${m.last ? '' : '<span class="tag first">首次抄表</span>'}<span class="tag drop" id="drop${m.id}" style="display:none">落帶</span><span class="tag err" id="err${m.id}" style="display:none">請確認</span></div>
+      <div class="a-hint" id="hint${m.id}"></div>
+    </div>`;
+  const inp = c.querySelector('input');
+  inp.value = inputs[m.id] || '';
+  inp.oninput = e => { inputs[m.id] = e.target.value; saveDraft(); update(); };
+  return c;
+}
+
+function switchZone(zi) {
+  document.querySelectorAll('.zone-tab').forEach(t => t.classList.toggle('active', +t.dataset.z === zi));
+  document.querySelectorAll('.zone-content').forEach((z, i) => z.classList.toggle('active', i === zi));
+  window.scrollTo(0, 0);
+}
+
+function runOf(m) {
+  return EarCalc.calcRun({ last: m.last ? m.last.count : null, now: inputs[m.id], cycle: m.cycle, change: m.change ? { newCycle: m.change.newCycle } : null });
+}
+
+function update() {
+  let total = 0, done = 0, abnormal = 0;
+  ZONES.forEach(([a, b], zi) => {
+    let zt = 0, zd = 0;
+    DATA.machines.filter(m => m.id >= a && m.id <= b).forEach(m => {
+      zt++; total++;
+      const r = runOf(m), cardEl = $('card' + m.id), v = $('run' + m.id), hint = $('hint' + m.id);
+      cardEl.className = 'machine-card';
+      $('drop' + m.id).style.display = r.dropped ? '' : 'none';
+      $('err' + m.id).style.display = r.err ? '' : 'none';
+      hint.textContent = '';
+      const tags = cardEl.querySelector('.a-tags');
+      tags.style.display = [...tags.children].some(t => t.style.display !== 'none') ? '' : 'none';
+      if (r.empty) { v.textContent = '—'; v.className = 'v'; return; }
+      zd++;
+      if (r.first) { v.textContent = '—'; v.className = 'v'; cardEl.classList.add('filled'); hint.textContent = '首次抄表，下次起才算運轉分鐘'; return; }
+      if (r.err) abnormal++;
+      v.textContent = r.run; v.className = 'v ' + (r.err ? 'bad' : 'ok');
+      cardEl.classList.add(r.err ? 'warn' : 'filled');
+      if (r.change) hint.textContent = `舊規格 ${r.oldRun} 分 ＋ 新規格 ${r.newRun} 分`;
+      if (r.err) hint.textContent = (hint.textContent ? hint.textContent + '；' : '') + '運轉分鐘不合理（超過一天或為負），請再看一次面板；確認沒抄錯仍可以送出';
+    });
+    done += zd;
+    const cnt = $('cnt' + zi);
+    cnt.textContent = `${zd}/${zt}`;
+    cnt.parentElement.classList.toggle('done', zt > 0 && zd === zt);
+  });
+  $('pfill').style.width = (total ? done / total * 100 : 0) + '%';
+  $('ptext').textContent = `${done} / ${total} 台`;
+  $('sum').innerHTML = `已填 <b>${done}</b>　未填 <b>${total - done}</b>　異常 <b>${abnormal}</b>`;
+}
+
+// ── 送出 ──
+$('reader').oninput = () => { $('reader').classList.remove('need'); saveDraft(); };
+
+$('submit').onclick = () => {
+  const reader = $('reader').value.trim();
+  if (!reader) {
+    $('reader').classList.add('need');
+    $('reader').focus();
+    window.scrollTo(0, 0);
+    alert('請先填抄表人');
+    return;
+  }
+  const s = EarCalc.summarize(DATA.machines, inputs);
+  if (!s.done) { alert('還沒有輸入任何計數'); return; }
+  $('stats').innerHTML =
+    `<div class="stat"><b style="color:#2e7d32">${s.done}</b><span>已填</span></div>
+     <div class="stat"><b style="color:#f57c00">${s.missing.length}</b><span>未填</span></div>
+     <div class="stat"><b style="color:#c62828">${s.abnormal.length}</b><span>異常</span></div>`;
+  $('confirm-detail').innerHTML =
+    `<div class="sec">抄表人：<b style="display:inline">${reader}</b></div>` +
+    (s.missing.length ? `<div class="sec" style="color:#e65100"><b>未填（不會寫入）</b>${listText(s.missing)}</div>` : '') +
+    (s.abnormal.length ? `<div class="sec" style="color:#c62828"><b>⚠ 數字異常（仍可送出，試算表會標「待確認」）</b>${listText(s.abnormal.map(a => `${a.id}（${a.run} 分）`))}</div>` : '');
+  $('confirm-err').style.display = 'none';
+  $('ok').disabled = false; $('ok').textContent = '送出';
+  $('confirm').classList.add('show');
+};
+$('cancel').onclick = () => $('confirm').classList.remove('show');
+
+$('ok').onclick = async () => {
+  const reader = $('reader').value.trim();
+  const records = EarCalc.buildRecords(DATA.machines, inputs);
+  $('ok').disabled = true; $('ok').textContent = '送出中…';
+  try {
+    let res;
+    if (DEMO) res = { status: 'ok', written: records.length };
+    else {
+      const r = await fetch(GAS_URL, {
+        method: 'POST', credentials: 'omit', redirect: 'follow',
+        headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+        body: JSON.stringify({ date: DATA.today, reader, records }),
+      });
+      res = await r.json();
+    }
+    if (res.status !== 'ok') throw new Error(res.message || '送出失敗');
+    localStorage.setItem(READER_KEY, reader);
+    localStorage.removeItem(DRAFT_KEY);
+    showResult(reader);
+  } catch (err) {
+    $('confirm-err').textContent = '送出失敗：' + err.message + '。資料已暫存，請確認網路後再按一次送出。';
+    $('confirm-err').style.display = 'block';
+    $('ok').disabled = false; $('ok').textContent = '再送一次';
+  }
+};
+
+function showResult(reader) {
+  const s = EarCalc.summarize(DATA.machines, inputs);
+  $('result-body').innerHTML =
+    `<div class="big">${DATA.today}　抄表人 ${reader}<br>今天填完 <b>${s.done}</b> / ${s.total} 台</div>` +
+    (s.missing.length ? `<div class="sec" style="color:#e65100"><b>未填 ${s.missing.length} 台</b>${listText(s.missing)}</div>` : '<div class="sec" style="color:#2e7d32"><b>全部填完 👍</b></div>') +
+    (s.abnormal.length ? `<div class="sec" style="color:#c62828"><b>數字異常 ${s.abnormal.length} 台（已標待確認）</b>${listText(s.abnormal.map(a => `${a.id}（${a.run} 分）`))}</div>` : '') +
+    (s.changed.length ? `<div class="sec" style="color:#4a148c"><b>今日換規格 ${s.changed.length} 台</b>${listText(s.changed.map(c => `${c.id}（${c.from}→${c.to}）`))}</div>` : '');
+  $('confirm').classList.remove('show');
+  $('result').classList.add('show');
+}
+$('result-close').onclick = () => location.reload();
+
+// ── 啟動 ──
+(async () => {
+  try {
+    DATA = await load();
+  } catch (err) {
+    $('loading').innerHTML = `❌ 讀取失敗：${err.message}<br><br><button class="submit-btn" onclick="location.reload()">重新整理</button>`;
+    return;
+  }
+  const draft = loadDraft(DATA.today);
+  DATA.machines.forEach(m => { if (m.todayValue !== null && m.todayValue !== undefined) inputs[m.id] = String(m.todayValue); });
+  if (draft) Object.assign(inputs, draft.inputs);
+  $('reader').value = (draft && draft.reader) || localStorage.getItem(READER_KEY) || '';
+  render();
+  if (draft) {
+    const n = Object.values(draft.inputs).filter(v => v !== '' && v !== undefined).length;
+    $('draft-note').textContent = `💾 已還原今天未送出的草稿（${n} 台）`;
+    $('draft-note').style.display = '';
+  } else if (DATA.machines.some(m => m.todayValue !== null && m.todayValue !== undefined)) {
+    $('draft-note').textContent = '📝 今天已送出過，已帶入送出的數字；修改後再送出會覆蓋。';
+    $('draft-note').style.display = '';
+  }
+})();
+</script>
+</body>
+</html>
