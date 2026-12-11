@@ -43,7 +43,6 @@
 
   .machine-card { background: #fff; border-radius: 10px; margin-bottom: 9px; padding: 12px 14px; box-shadow: 0 1px 3px rgba(0,0,0,.08); border-left: 4px solid #00796b; }
   .machine-card.filled { border-left-color: #2e7d32; }
-  .machine-card.stopped { border-left-color: #c62828; background: #fff5f5; opacity: .8; }
   .machine-card.warn { border-left-color: #f57c00; background: #fff8e1; }
 
   .card-top { display: flex; align-items: center; justify-content: space-between; margin-bottom: 10px; gap: 8px; }
@@ -68,8 +67,6 @@
   .field input::-webkit-outer-spin-button, .field input::-webkit-inner-spin-button { -webkit-appearance: none; }
   .field input:focus { border-color: #00796b; }
   .field input:disabled { background: #eee; color: #aaa; border-color: #ddd; }
-  .stop-btn { padding: 8px 10px; border: 2px solid #ef9a9a; background: #fff; color: #c62828; border-radius: 8px; font-size: 12px; font-weight: 800; cursor: pointer; }
-  .stop-btn.on { background: #c62828; color: #fff; border-color: #c62828; }
   .hint { font-size: 11px; color: #e65100; }
 
   /* ── 新卡片：機台號在左、上次在本次上面 ── */
@@ -80,7 +77,6 @@
   .a-last { grid-area: last; }
   .a-inp  { grid-area: inp; }
   .a-run  { grid-area: run; }
-  .a-stop { grid-area: stop; }
   .a-tags { grid-area: tags; }
   .a-hint { grid-area: hint; }
   .a-tags:empty, .a-hint:empty { display: none; }
@@ -88,30 +84,26 @@
   .last-line { font-size: 13px; color: #78909c; }
   .last-line b { font-size: 16px; color: #455a64; }
 
-  /* 版本 1：右側 運轉分鐘 在上、停機 在下 */
-  body.v1 .card-grid { grid-template-columns: 68px 1fr 74px;
-    grid-template-areas: "num last run" "num inp stop" "tags tags tags" "hint hint hint"; }
-  body.v1 .a-stop .stop-btn { width: 100%; }
+  /* 版本 1：運轉分鐘在右側（大字、垂直置中） */
+  body.v1 .card-grid { grid-template-columns: 68px 1fr 80px;
+    grid-template-areas: "num last run" "num inp run" "tags tags tags" "hint hint hint"; }
+  body.v1 .a-run .v { font-size: 28px; }
 
-  /* 版本 2：停機 移到左側機台號下方，右側只放 運轉分鐘（大字、垂直置中） */
-  body.v2 .card-grid { grid-template-columns: 68px 1fr 74px;
-    grid-template-areas: "num last run" "stop inp run" "tags tags tags" "hint hint hint"; }
-  body.v2 .a-run .v { font-size: 28px; }
-  body.v2 .a-stop .stop-btn { width: 100%; padding: 4px; font-size: 11px; }
+  /* 版本 2：上次計數縮成一行小字，運轉分鐘在輸入框下方（卡片最矮） */
+  body.v2 .card-grid { grid-template-columns: 68px 1fr; row-gap: 3px;
+    grid-template-areas: "num last" "num inp" "num run" "tags tags" "hint hint"; }
+  body.v2 .a-run { text-align: left; }
+  body.v2 .a-run .v { font-size: 14px; display: inline; }
+  body.v2 .a-run .u { display: inline; margin-left: 4px; }
+  body.v2 .a-run .v::before { content: "→ "; }
+  body.v2 .a-last .field { display: none; }
+  body:not(.v2) .a-last .last-line { display: none; }
 
-  /* 版本 3：上次計數縮成一行小字貼在輸入框上方，運轉分鐘在輸入框下方，右側只放 停機 */
-  body.v3 .card-grid { grid-template-columns: 68px 1fr auto; row-gap: 3px;
-    grid-template-areas: "num last stop" "num inp stop" "num run stop" "tags tags tags" "hint hint hint"; }
-  body.v3 .a-run { text-align: left; }
-  body.v3 .a-run .v { font-size: 14px; display: inline; }
-  body.v3 .a-run .u { display: inline; margin-left: 4px; }
-  body.v3 .a-run .v::before { content: "→ "; }
-  body.v3 .a-stop { align-self: stretch; display: flex; }
-  body.v3 .stop-btn { width: 46px; padding: 6px 4px; }
-
-  /* 只在版本 1/2 用標準「上次計數」方框，版本 3 用一行小字 */
-  body.v3 .a-last .field { display: none; }
-  body:not(.v3) .a-last .last-line { display: none; }
+  .result h2 { color: #2e7d32; }
+  .result .big { font-size: 15px; margin-bottom: 12px; line-height: 1.6; }
+  .result .big b { font-size: 26px; color: #004d40; }
+  .result .sec { font-size: 12px; margin-bottom: 10px; line-height: 1.6; }
+  .result .sec b { display: block; }
 
   .vswitch { display: flex; gap: 4px; justify-content: center; padding: 4px; background: #ffe0b2; }
   .vswitch button { border: 1.5px solid #ff6f00; background: #fff; color: #e65100; border-radius: 14px; padding: 2px 12px; font-weight: 800; font-size: 12px; cursor: pointer; }
@@ -141,7 +133,7 @@
 <div id="phone">
   <div class="preview-flag">預覽版：假資料、不會送出到試算表</div>
   <div class="vswitch" id="vswitch">
-    <button data-v="v1">版本 1</button><button data-v="v2">版本 2</button><button data-v="v3">版本 3</button>
+    <button data-v="v1">版本 1</button><button data-v="v2">版本 2</button>
   </div>
   <div id="sticky-top">
     <header>
@@ -179,6 +171,14 @@
         <button class="btn-cancel" id="cancel">返回修改</button>
         <button class="btn-ok" id="ok">送出</button>
       </div>
+    </div>
+  </div>
+
+  <div class="modal-bg" id="result">
+    <div class="modal result">
+      <h2>✅ 送出完成</h2>
+      <div id="result-body"></div>
+      <div class="modal-btns"><button class="btn-ok" id="result-close">關閉</button></div>
     </div>
   </div>
 </div>
@@ -250,12 +250,11 @@ function saveDraft() {
   localStorage.setItem(DRAFT_KEY, JSON.stringify({ date: TODAY, reader: document.getElementById('reader').value, state }));
 }
 const draft = loadDraft();
-const state = draft ? draft.state : {}; // m -> { val, stopped }
+const state = draft ? draft.state : {}; // m -> { val }
 const MAX_DAY = 1440; // 一天抄一次，運轉超過 1440 分鐘視為抄錯
 
 function calc(m) {
   const st = state[m] || {};
-  if (st.stopped) return { stopped: true };
   if (st.val === undefined || st.val === '') return { empty: true };
   const now = Number(st.val), last = LAST[m];
   const chg = SPEC_CHANGE[m];
@@ -311,18 +310,12 @@ function card(m) {
       </div>
       <div class="a-inp field"><label>本次計數</label><input type="number" inputmode="numeric" id="in${m}"></div>
       <div class="a-run run"><div class="v" id="run${m}">—</div><div class="u">運轉分鐘</div></div>
-      <div class="a-stop"><button class="stop-btn" id="stop${m}">停機</button></div>
       <div class="a-tags">${chg ? `<span class="tag change">今日換規格 ${chg.from}→${chg.to}</span>` : ''}<span class="tag drop" id="drop${m}" style="display:none">落帶</span><span class="tag err" id="err${m}" style="display:none">請確認</span></div>
       <div class="a-hint hint" id="hint${m}"></div>
     </div>`;
   const inp = c.querySelector('input');
-  if (state[m]) { inp.value = state[m].val || ''; inp.disabled = !!state[m].stopped; }
+  if (state[m]) inp.value = state[m].val || '';
   inp.oninput = e => { (state[m] = state[m] || {}).val = e.target.value; saveDraft(); update(); };
-  c.querySelector('.stop-btn').onclick = () => {
-    const s = (state[m] = state[m] || {}); s.stopped = !s.stopped;
-    inp.disabled = s.stopped; if (s.stopped) { inp.value = ''; s.val = ''; }
-    saveDraft(); update();
-  };
   return c;
 }
 
@@ -333,7 +326,7 @@ function switchZone(zi) {
 }
 
 function update() {
-  let total = 0, done = 0, stopped = 0, runSum = 0;
+  let total = 0, done = 0, abnormal = 0;
   ZONES.forEach(([a, b], zi) => {
     let zt = 0, zd = 0;
     for (let m = a; m <= b; m++) {
@@ -343,15 +336,12 @@ function update() {
       card.className = 'machine-card';
       document.getElementById('drop' + m).style.display = r.dropped ? '' : 'none';
       document.getElementById('err' + m).style.display = r.err ? '' : 'none';
-      document.getElementById('stop' + m).classList.toggle('on', !!r.stopped);
       hint.textContent = '';
       const tags = card.querySelector('.a-tags');
       tags.style.display = [...tags.children].some(t => t.style.display !== 'none') ? '' : 'none';
-      v.nextElementSibling.style.visibility = r.stopped ? 'hidden' : '';
-      if (r.stopped) { card.classList.add('stopped'); v.textContent = '停機'; v.className = 'v bad'; zd++; stopped++; }
-      else if (r.empty) { v.textContent = '—'; v.className = 'v'; }
+      if (r.empty) { v.textContent = '—'; v.className = 'v'; }
       else {
-        zd++; runSum += Math.max(0, r.run);
+        zd++; if (r.err) abnormal++;
         v.textContent = r.run; v.className = 'v ' + (r.err ? 'bad' : 'ok');
         card.classList.add(r.err ? 'warn' : 'filled');
         if (r.change) hint.textContent = `舊規格 ${r.oldRun} 分 ＋ 新規格 ${r.newRun} 分`;
@@ -365,41 +355,62 @@ function update() {
   });
   document.getElementById('pfill').style.width = (done / total * 100) + '%';
   document.getElementById('ptext').textContent = `${done} / ${total} 台`;
-  document.getElementById('sum').innerHTML = `已填 <b>${done - stopped}</b>　停機 <b>${stopped}</b>　未填 <b>${total - done}</b>`;
-  return { total, done, stopped };
+  document.getElementById('sum').innerHTML = `已填 <b>${done}</b>　未填 <b>${total - done}</b>　異常 <b>${abnormal}</b>`;
+  return { total, done, abnormal };
 }
 
+function summarize() {
+  const missing = [], abnormal = [], changed = [];
+  Object.keys(MACHINE_SPEC).forEach(m => {
+    if (!MACHINE_SPEC[m]) return;
+    const r = calc(m);
+    if (r.empty) return missing.push(m);
+    if (r.err) abnormal.push(`${m}（${r.run} 分）`);
+    if (r.change) changed.push(`${m}（${SPEC_CHANGE[m].from}→${SPEC_CHANGE[m].to}）`);
+  });
+  return { missing, abnormal, changed };
+}
+const listText = a => a.slice(0, 40).join('、') + (a.length > 40 ? '…' : '');
+
 document.getElementById('submit').onclick = () => {
-  const s = update();
-  const missing = [];
-  Object.keys(MACHINE_SPEC).forEach(m => { if (MACHINE_SPEC[m] && calc(m).empty) missing.push(m); });
+  const s = update(), sm = summarize();
   document.getElementById('stats').innerHTML =
-    `<div class="stat"><b style="color:#2e7d32">${s.done - s.stopped}</b><span>已填</span></div>
-     <div class="stat"><b style="color:#c62828">${s.stopped}</b><span>停機</span></div>
-     <div class="stat"><b style="color:#f57c00">${s.total - s.done}</b><span>未填</span></div>`;
-  document.getElementById('missing').textContent = missing.length ? `未填機台：${missing.slice(0, 30).join('、')}${missing.length > 30 ? '…' : ''}` : '';
+    `<div class="stat"><b style="color:#2e7d32">${s.done}</b><span>已填</span></div>
+     <div class="stat"><b style="color:#f57c00">${s.total - s.done}</b><span>未填</span></div>
+     <div class="stat"><b style="color:#c62828">${s.abnormal}</b><span>異常</span></div>`;
+  document.getElementById('missing').innerHTML =
+    (sm.missing.length ? `未填機台（不會寫入）：${listText(sm.missing)}<br>` : '') +
+    (sm.abnormal.length ? `⚠ 數字異常（仍可送出，試算表會標「待確認」）：${listText(sm.abnormal)}` : '');
   const rows = [];
   Object.keys(MACHINE_SPEC).forEach(m => {
     if (!MACHINE_SPEC[m]) return;
     const r = calc(m); if (r.empty) return;
-    const chg = SPEC_CHANGE[m];
-    if (chg && !r.stopped) {
-      rows.push(['2026/12/11', m, chg.from, LAST[m], 0, r.oldRun, '']);
-      rows.push(['2026/12/11', m, chg.to, SPECS[baseSpec(chg.to)].cycle, Number(state[m].val), r.newRun, '']);
+    const chg = SPEC_CHANGE[m], flag = r.err ? '待確認' : '';
+    if (chg) {
+      rows.push([TODAY, m, chg.from, LAST[m], 0, r.oldRun, flag]);
+      rows.push([TODAY, m, chg.to, SPECS[baseSpec(chg.to)].cycle, Number(state[m].val), r.newRun, flag]);
     } else {
-      rows.push(['2026/12/11', m, MACHINE_SPEC[m], LAST[m], r.stopped ? '' : Number(state[m].val), r.stopped ? '' : r.run, r.stopped ? '停機' : '']);
+      rows.push([TODAY, m, MACHINE_SPEC[m], LAST[m], Number(state[m].val), r.run, flag]);
     }
   });
-  document.getElementById('payload').textContent = '日期, 機台, 規格, 上次計數, 本次計數, 運轉分鐘, 停機\n' + rows.map(r => r.join(', ')).join('\n');
+  document.getElementById('payload').textContent = '日期, 機台, 規格, 上次計數, 本次計數, 運轉分鐘, 標記\n' + rows.map(r => r.join(', ')).join('\n');
   document.getElementById('modal').classList.add('show');
 };
 document.getElementById('cancel').onclick = () => document.getElementById('modal').classList.remove('show');
 document.getElementById('ok').onclick = () => {
-  // 正式版：收到後端 {status:'ok'} 才清草稿
+  // 正式版：收到後端 {status:'ok'} 才顯示結果並清草稿；失敗則保留草稿並顯示錯誤
+  const s = update(), sm = summarize();
+  const reader = document.getElementById('reader').value || '（未選）';
+  document.getElementById('result-body').innerHTML =
+    `<div class="big">${TODAY}　抄表人 ${reader}<br>今天填完 <b>${s.done}</b> / ${s.total} 台</div>` +
+    (sm.missing.length ? `<div class="sec" style="color:#e65100"><b>未填 ${sm.missing.length} 台</b>${listText(sm.missing)}</div>` : '<div class="sec" style="color:#2e7d32"><b>全部填完 👍</b></div>') +
+    (sm.abnormal.length ? `<div class="sec" style="color:#c62828"><b>數字異常 ${sm.abnormal.length} 台（已標待確認）</b>${listText(sm.abnormal)}</div>` : '') +
+    (sm.changed.length ? `<div class="sec" style="color:#4a148c"><b>今日換規格 ${sm.changed.length} 台</b>${listText(sm.changed)}</div>` : '');
   localStorage.removeItem(DRAFT_KEY);
-  alert('預覽版：模擬送出成功，草稿已清除（重新整理會變空白）');
-  location.reload();
+  document.getElementById('modal').classList.remove('show');
+  document.getElementById('result').classList.add('show');
 };
+document.getElementById('result-close').onclick = () => location.reload();
 document.getElementById('reader').onchange = saveDraft;
 
 // ── 預覽用：卡片版面切換 ──
@@ -410,12 +421,12 @@ function setVersion(v) {
   localStorage.setItem('earband-layout', v);
 }
 document.querySelectorAll('#vswitch button').forEach(b => b.onclick = () => setVersion(b.dataset.v));
-setVersion(localStorage.getItem('earband-layout') || 'v1');
+setVersion(['v1', 'v2'].includes(localStorage.getItem('earband-layout')) ? localStorage.getItem('earband-layout') : 'v1');
 
 render();
 if (draft) {
   document.getElementById('reader').value = draft.reader || '';
-  const n = Object.values(state).filter(s => s.stopped || (s.val !== undefined && s.val !== '')).length;
+  const n = Object.values(state).filter(s => s.val !== undefined && s.val !== '').length;
   const note = document.getElementById('draft-note');
   note.textContent = `💾 已還原今天未送出的草稿（${n} 台）`;
   note.style.display = '';
