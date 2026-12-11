@@ -243,11 +243,8 @@ function onOpen() {
 const SPEC_SEED = [
   // 規格, 重量kg, 落帶分鐘, kg/hr(單台), 備註
   ['EK05', 4, 2800, 0.514286, ''],
-  ['EK05_淺咖', 4, 2800, 0.514286, '暫同 EK05，待確認'],
-  ['EK05_粉6', 4, 2800, 0.514286, '暫同 EK05，待確認'],
   ['EK34', 4, 1800, 0.8, ''],
   ['EK39', 4, 2800, 0.514286, '原 Excel 另有一列 2650 分 / 0.543396，未採用'],
-  ['EK39_24H', 4, 2800, 0.514286, '暫同 EK39，待確認'],
   ['EK39-01', 4, 2800, 0.514286, ''],
   ['EK43', 4, 1900, 0.757895, ''],
   ['EK45', 4, 2760, 0.521739, ''],
@@ -256,7 +253,6 @@ const SPEC_SEED = [
   ['EK53', 4, 2800, 0.514286, ''],
   ['EK53-01', 4, 2800, 0.514286, ''],
   ['EK57', 2.5, 5000, 0.18, ''],
-  ['EK57_24h', 2.5, 5000, 0.18, '暫同 EK57，待確認'],
   ['EK61', 2.5, 3500, 0.257143, ''],
   ['EK61-01', 4, 3300, 0.436364, ''],
   ['EK62', 4, 3200, 0.45, ''],
@@ -265,20 +261,20 @@ const SPEC_SEED = [
 ];
 
 function machineSeed() {
-  const m = {};
+  // 規格只用基本名稱；紙本上的 _24h、顏色等改放「備註」欄（主管維護）
+  const m = {}, note = { 37: '24h', 65: '24H', 135: '淺咖', 140: '粉6', 141: '粉6', 142: '淺咖' };
   const set = (a, b, s) => { for (let i = a; i <= b; i++) m[i] = s; };
-  set(31, 36, 'EK57'); m[37] = 'EK57_24h';
+  set(31, 37, 'EK57');
   set(38, 44, '');
   set(45, 58, 'EK39-01');
-  set(59, 64, 'EK39'); m[65] = 'EK39_24H'; set(66, 72, 'EK39');
+  set(59, 72, 'EK39');
   set(73, 76, 'EK53-01');
   set(77, 86, 'EK61');
   set(87, 93, 'EK39');
   set(94, 134, 'EK46');
-  m[135] = 'EK05_淺咖'; set(136, 139, '');
-  m[140] = 'EK05_粉6'; m[141] = 'EK05_粉6'; m[142] = 'EK05_淺咖';
+  m[135] = 'EK05'; set(136, 139, ''); set(140, 142, 'EK05');
   const since = Utilities.parseDate('2026/12/04', TZ, 'yyyy/MM/dd');
-  return Object.keys(m).map(id => [Number(id), m[id], since]);
+  return Object.keys(m).map(id => [Number(id), m[id], since, note[id] || '']);
 }
 
 function ensureSheet(ss, name, header) {
@@ -299,11 +295,12 @@ function setupSheets() {
   const spec = ensureSheet(ss, TAB.SPEC, ['規格', '重量kg', '落帶分鐘', 'kg/hr（單台）', '備註']).sh;
   if (spec.getLastRow() < 2) spec.getRange(2, 1, SPEC_SEED.length, 5).setValues(SPEC_SEED);
 
-  const mac = ensureSheet(ss, TAB.MACHINE, ['機台號', '規格', '生效日期', '說明']).sh;
+  const mac = ensureSheet(ss, TAB.MACHINE, ['機台號', '規格', '生效日期', '備註']).sh;
   if (mac.getLastRow() < 2) {
     const seed = machineSeed();
-    mac.getRange(2, 1, seed.length, 3).setValues(seed);
-    mac.getRange('D2').setValue('換規格：新增一列（機台號、新規格、生效日期 = 換規格後第一次抄表的日期）。規格空白 = 未裝機（畫面隱藏）。');
+    mac.getRange(2, 1, seed.length, 4).setValues(seed);
+    mac.getRange('B1').setNote('只填基本規格名稱（須與「規格參數」一致），24h、顏色等寫在備註欄。規格空白 = 未裝機（畫面隱藏）。');
+    mac.getRange('C1').setNote('換規格：新增一列（機台號、新規格、生效日期 = 換規格後第一次抄表的日期）。');
   }
   mac.getRange('C:C').setNumberFormat('yyyy/MM/dd');
 
