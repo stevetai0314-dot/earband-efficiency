@@ -14,7 +14,7 @@ const TAB = {
 
 const DAILY_HEADER = ['時間戳記', '日期', '抄表人', '機台號', '規格', '上次計數', '本次計數', '運轉分鐘', '落帶', '標記',
   '開始時間', '結束時間', '理論分鐘', '效率', 'kg/hr', '預估產量kg',
-  '斷OP', '斷DTY', '斷針', '換OP', '換DTY', '廢品kg', '備註'];
+  '斷OP(次)', '斷DTY(次)', '斷針(次)', '換OP(眼)', '換DTY(眼)', '廢品kg', '備註'];
 const SYS_COLS = 10;          // A–J 系統寫入
 const RECENT_ROWS = 800;      // 重複送出時只往回找這麼多列
 
@@ -365,7 +365,7 @@ function buildMonthSheet() {
   sh.getRange('A2').setValue('月初');
   sh.getRange('B2').setFormula('=DATE(YEAR(B1),MONTH(B1),1)').setNumberFormat('yyyy/MM/dd');
 
-  const head = ['日期'].concat(specs, ['當日總效率', '廢品kg', '斷OP', '斷DTY', '落帶', '效率及其它說明']);
+  const head = ['日期'].concat(specs, ['當日總效率', '廢品kg', '斷OP(次)', '斷DTY(次)', '落帶(次)', '效率及其它說明']);
   sh.getRange(3, 1, 1, head.length).setValues([head]).setFontWeight('bold').setBackground('#e0f2f1').setWrap(true);
   sh.setFrozenRows(3);
 
