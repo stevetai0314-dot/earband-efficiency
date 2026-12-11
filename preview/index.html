@@ -355,7 +355,7 @@ function update() {
         v.textContent = r.run; v.className = 'v ' + (r.err ? 'bad' : 'ok');
         card.classList.add(r.err ? 'warn' : 'filled');
         if (r.change) hint.textContent = `舊規格 ${r.oldRun} 分 ＋ 新規格 ${r.newRun} 分`;
-        if (r.err) hint.textContent = (hint.textContent ? hint.textContent + '；' : '') + '運轉分鐘不合理（超過一天或為負），請再看一次面板';
+        if (r.err) hint.textContent = (hint.textContent ? hint.textContent + '；' : '') + '運轉分鐘不合理（超過一天或為負），請再看一次面板；確認沒抄錯仍可以送出';
       }
     }
     done += zd;
