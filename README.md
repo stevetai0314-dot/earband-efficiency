@@ -1,6 +1,6 @@
 # 耳帶機台計數登記系統
 
-**🔗 使用連結：<https://stevetai0314-dot.github.io/earband-efficiency/>**（尚未設定後端前為示範模式）
+**🔗 使用連結：<https://stevetai0314-dot.github.io/earband-efficiency/>**（網址加 `?demo=1` 可進入示範模式）
 
 針織課耳帶機台 #31–#142 每日抄表。作業員用網頁輸入機台計數，系統算出運轉分鐘並寫入 Google Sheets；生產主管在試算表補時間與異常，效率、預估產量、月效率表自動算出。
 
