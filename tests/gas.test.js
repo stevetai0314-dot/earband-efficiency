@@ -8,7 +8,7 @@ const vm = require('vm');
 const ctx = {};
 vm.createContext(ctx);
 vm.runInContext(fs.readFileSync(path.join(__dirname, '..', 'Code.gs'), 'utf8'), ctx);
-const { resolveSpecs, pickLast, recordKey, validatePayload } = ctx;
+const { resolveSpecs, pickLast, recordKey, validatePayload, effectiveLast } = ctx;
 const plain = o => JSON.parse(JSON.stringify(o));
 
 test('resolveSpecs：取生效日 ≤ 今天的最新一列，未來的忽略', () => {
@@ -16,7 +16,7 @@ test('resolveSpecs：取生效日 ≤ 今天的最新一列，未來的忽略', 
     [45, 'EK39-01', '2026/12/04'],
     [45, 'EK46', '2026/12/20'],
   ];
-  assert.deepEqual(plain(resolveSpecs(rows, '2026/12/11')), { 45: { spec: 'EK39-01', change: null } });
+  assert.deepEqual(plain(resolveSpecs(rows, '2026/12/11')), { 45: { spec: 'EK39-01', change: null, since: '2026/12/04', reopened: false } });
 });
 
 test('resolveSpecs：今天生效且前一規格不同 → 換規格', () => {
@@ -24,9 +24,9 @@ test('resolveSpecs：今天生效且前一規格不同 → 換規格', () => {
     [58, 'EK39-01', '2026/12/04'],
     [58, 'EK39', '2026/12/11'],
   ];
-  assert.deepEqual(plain(resolveSpecs(rows, '2026/12/11')), { 58: { spec: 'EK39', change: { from: 'EK39-01', to: 'EK39' } } });
+  assert.deepEqual(plain(resolveSpecs(rows, '2026/12/11')), { 58: { spec: 'EK39', change: { from: 'EK39-01', to: 'EK39' }, since: '2026/12/11', reopened: false } });
   // 隔天就不再算換規格
-  assert.deepEqual(plain(resolveSpecs(rows, '2026/12/12')), { 58: { spec: 'EK39', change: null } });
+  assert.deepEqual(plain(resolveSpecs(rows, '2026/12/12')), { 58: { spec: 'EK39', change: null, since: '2026/12/11', reopened: false } });
 });
 
 test('resolveSpecs：前一規格空白（新裝機）→ 不算換規格', () => {
@@ -34,7 +34,7 @@ test('resolveSpecs：前一規格空白（新裝機）→ 不算換規格', () =
     [38, '', '2026/12/04'],
     [38, 'EK46', '2026/12/11'],
   ];
-  assert.deepEqual(plain(resolveSpecs(rows, '2026/12/11')), { 38: { spec: 'EK46', change: null } });
+  assert.deepEqual(plain(resolveSpecs(rows, '2026/12/11')), { 38: { spec: 'EK46', change: null, since: '2026/12/11', reopened: true } });
 });
 
 test('resolveSpecs：規格空白（未裝機）→ 不列入；列順序不影響', () => {
@@ -43,7 +43,7 @@ test('resolveSpecs：規格空白（未裝機）→ 不列入；列順序不影�
     [39, '', '2026/12/04'],
     [140, 'EK05_淺咖', '2026/12/04'],
   ];
-  assert.deepEqual(plain(resolveSpecs(rows, '2026/12/11')), { 140: { spec: 'EK05_粉6', change: { from: 'EK05_淺咖', to: 'EK05_粉6' } } });
+  assert.deepEqual(plain(resolveSpecs(rows, '2026/12/11')), { 140: { spec: 'EK05_粉6', change: { from: 'EK05_淺咖', to: 'EK05_粉6' }, since: '2026/12/11', reopened: false } });
 });
 
 test('pickLast：最新計數是前一天 → 當作上次', () => {
@@ -74,4 +74,25 @@ test('validatePayload', () => {
   assert.equal(validatePayload({ date: '2026/12/11', reader: '示範員A' }), '沒有資料');
   assert.equal(validatePayload({ reader: '示範員A', records: [] }), '缺少日期');
   assert.equal(validatePayload({ date: '2026/12/11', reader: '示範員A', records: [] }), null);
+});
+
+test('resolveSpecs：全新機台（只有一列）→ 不算重新開啟', () => {
+  assert.deepEqual(plain(resolveSpecs([[38, 'EK46', '2026/12/11']], '2026/12/11')),
+    { 38: { spec: 'EK46', change: null, since: '2026/12/11', reopened: false } });
+});
+
+test('effectiveLast：停用後重新開啟，舊計數早於生效日 → 當首次抄表', () => {
+  const info = { spec: 'EK46', change: null, since: '2026/12/11', reopened: true };
+  assert.equal(effectiveLast({ count: 1500, date: '2026/11/05' }, info), null);
+});
+
+test('effectiveLast：重新開啟後已抄過（計數日期 ≥ 生效日）→ 正常使用', () => {
+  const info = { spec: 'EK46', change: null, since: '2026/12/11', reopened: true };
+  assert.deepEqual(plain(effectiveLast({ count: 4800, date: '2026/12/11' }, info)), { count: 4800, date: '2026/12/11' });
+});
+
+test('effectiveLast：一般機台 / 換規格 → 原樣', () => {
+  const last = { count: 696, date: '2026/12/10' };
+  assert.equal(effectiveLast(last, { spec: 'EK39', change: { from: 'EK39-01', to: 'EK39' }, since: '2026/12/11', reopened: false }), last);
+  assert.equal(effectiveLast(null, { spec: 'EK39', change: null, since: '2026/12/04', reopened: false }), null);
 });

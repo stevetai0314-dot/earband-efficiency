@@ -27,7 +27,8 @@ function toDateStr(v) {
 }
 
 // specRows: [[機台號, 規格, 生效日期字串]]
-// 回傳 { 機台號: { spec, change: {from,to} | null } }，規格空白（未裝機）不列入
+// 回傳 { 機台號: { spec, change: {from,to} | null, since: 目前規格生效日, reopened: 上一列規格空白（停用後重新開啟） } }
+// 規格空白（未裝機）不列入
 function resolveSpecs(specRows, today) {
   const byId = {};
   specRows.forEach(r => {
@@ -44,9 +45,15 @@ function resolveSpecs(specRows, today) {
     const prev = list.length > 1 ? list[list.length - 2] : null;
     const change = cur.date === today && prev && prev.spec && prev.spec !== cur.spec
       ? { from: prev.spec, to: cur.spec } : null;
-    out[id] = { spec: cur.spec, change };
+    out[id] = { spec: cur.spec, change, since: cur.date, reopened: !!(prev && !prev.spec) };
   });
   return out;
+}
+
+// 停用後重新開啟：停用前留下的舊計數不能當「上次計數」，當作首次抄表
+function effectiveLast(last, info) {
+  if (last && info && info.reopened && last.date < info.since) return null;
+  return last;
 }
 
 // row: 最新計數分頁一列 [機台號, 計數, 日期, 規格, 前次計數, 前次日期]（日期已轉字串）
@@ -119,7 +126,7 @@ function doGet() {
       return {
         id, spec, cycle: cyc(spec),
         change: change ? { from: change.from, to: change.to, oldCycle: cyc(change.from), newCycle: cyc(change.to) } : null,
-        last: p.last, todayValue: p.todayValue,
+        last: effectiveLast(p.last, resolved[id]), todayValue: p.todayValue,
       };
     });
 
