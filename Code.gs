@@ -390,7 +390,11 @@ function setupSheets() {
   const lowEff = SpreadsheetApp.newConditionalFormatRule()
     .whenFormulaSatisfied('=AND(ISNUMBER($N2),$N2<0.9)').setBackground('#f4cccc')
     .setRanges([daily.getRange('N2:N')]).build();
-  daily.setConditionalFormatRules([lowEff, rule]);
+  // 效率 > 100% 標淺藍（多半是抄表跨天或時間填錯）
+  const highEff = SpreadsheetApp.newConditionalFormatRule()
+    .whenFormulaSatisfied('=AND(ISNUMBER($N2),$N2>1)').setBackground('#c9daf8')
+    .setRanges([daily.getRange('N2:N')]).build();
+  daily.setConditionalFormatRules([lowEff, highEff, rule]);
 
   const latest = ensureSheet(ss, TAB.LATEST, ['機台號', '計數', '日期', '規格', '前次計數', '前次日期']).sh;
   latest.getRange('C:C').setNumberFormat('yyyy/MM/dd');
