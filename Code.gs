@@ -386,7 +386,11 @@ function setupSheets() {
   const rule = SpreadsheetApp.newConditionalFormatRule()
     .whenFormulaSatisfied('=$J2="待確認"').setBackground('#ffcdd2')
     .setRanges([daily.getRange('A2:W')]).build();
-  daily.setConditionalFormatRules([rule]);
+  // 效率 < 90% 標淺紅（排在最前面，優先於待確認整列底色）
+  const lowEff = SpreadsheetApp.newConditionalFormatRule()
+    .whenFormulaSatisfied('=AND(ISNUMBER($N2),$N2<0.9)').setBackground('#f4cccc')
+    .setRanges([daily.getRange('N2:N')]).build();
+  daily.setConditionalFormatRules([lowEff, rule]);
 
   const latest = ensureSheet(ss, TAB.LATEST, ['機台號', '計數', '日期', '規格', '前次計數', '前次日期']).sh;
   latest.getRange('C:C').setNumberFormat('yyyy/MM/dd');
