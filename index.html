@@ -16,7 +16,10 @@
   header .right { display: flex; flex-direction: column; align-items: flex-end; gap: 4px; }
   #lang-btn { padding: 4px 10px; background: rgba(255,255,255,.15); border: 1.5px solid rgba(255,255,255,.5); border-radius: 16px; color: #fff; font-size: 13px; font-weight: 700; cursor: pointer; white-space: nowrap; }
   #lang-btn:active { background: rgba(255,255,255,.3); }
-  header .date { font-size: 12px; opacity: .85; }
+  header .date { font-size: 12px; opacity: .85; position: relative; border-bottom: 1px dashed rgba(255,255,255,.6); cursor: pointer; }
+  header .date input { position: absolute; inset: 0; opacity: 0; width: 100%; cursor: pointer; }
+  .backfill-bar { background: #ff6f00; color: #fff; font-size: 13px; font-weight: 700; padding: 6px 16px; display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+  .backfill-bar button { background: #fff; color: #e65100; border: none; border-radius: 12px; padding: 3px 10px; font-weight: 800; font-size: 12px; cursor: pointer; white-space: nowrap; }
   .info-bar { background: #00695c; color: rgba(255,255,255,.85); font-size: 12px; padding: 6px 16px; display: flex; gap: 8px; align-items: center; }
   .info-bar input { border: 2px solid transparent; border-radius: 6px; padding: 4px 8px; font-weight: 700; color: #004d40; font-size: 16px; flex: 1; min-width: 0; outline: none; }
   .info-bar input.need { border-color: #ff5252; background: #ffebee; }
@@ -114,8 +117,9 @@
   <div id="sticky-top">
     <header>
       <h1 data-i18n="title"></h1>
-      <div class="right"><button id="lang-btn"></button><span class="date" id="today"></span></div>
+      <div class="right"><button id="lang-btn"></button><label class="date"><span id="today"></span> ▾<input type="date" id="date-pick"></label></div>
     </header>
+    <div class="backfill-bar" id="backfill-bar" style="display:none"><span id="backfill-text"></span><button id="back-today" data-i18n="backToday"></button></div>
     <div class="info-bar">
       <span data-i18n="reader"></span><span class="req">*</span>
       <input id="reader" list="reader-list" data-i18n-ph="readerPh" autocomplete="off">
@@ -179,6 +183,7 @@ const GAS_URL = 'https://script.google.com/macros/s/AKfycbwtdhYZcFFWrNdxPGdzWHGh
 
 const DEMO = !GAS_URL || new URLSearchParams(location.search).has('demo');
 const DRAFT_KEY = 'earband-draft';
+const PICK_DATE = (new URLSearchParams(location.search).get('date') || '').replace(/-/g, '/');   // 補登日期 yyyy/MM/dd
 const READER_KEY = 'earband-reader';
 const LANG_KEY = 'earband-lang';
 const ZONES = [];
@@ -203,6 +208,9 @@ const T = {
     loadFail: '❌ 讀取失敗：', reload: '重新整理',
     warnHead: '⚠ 請主管檢查試算表：',
     idleWhy: '根據總表無規格，未在生產',
+    lockedWhy: d => `${d} 已有紀錄，不能補登這天`,
+    backfill: d => `⚠ 補登 ${d} 的計數（不是今天）`,
+    backToday: '回到今天',
     zoneIdle: '此頁機台根據總表都無規格，未在生產。若現場有在運轉，請通知主管更新「機台規格」。',
     tabNone: '無規格',
     runUnit: '運轉分鐘', noRecord: '無紀錄', lastShort: '上次',
@@ -228,7 +236,7 @@ const T = {
     resAbn: n => `數字異常 ${n} 台（已標待確認）`,
     resChange: n => `今日換規格 ${n} 台`,
     draftRestored: n => `💾 已還原今天未送出的草稿（${n} 台）`,
-    sentToday: '📝 今天已送出過，已帶入送出的數字；修改後再送出會覆蓋。',
+    sentToday: '📝 這天已送出過，已帶入送出的數字；修改後再送出會覆蓋。',
     sendingTitle: '送出中…',
     sendCount: (d, t, b, bt) => `已寫入 ${d} / ${t} 筆（第 ${b} / ${bt} 批）`,
     elapsed: n => `已經過 ${n} 秒`,
@@ -249,6 +257,9 @@ const T = {
     loadFail: '❌ Tải thất bại: ', reload: 'Tải lại',
     warnHead: '⚠ Nhờ quản lý kiểm tra bảng tính:',
     idleWhy: 'Theo bảng tổng: không có quy cách, không sản xuất',
+    lockedWhy: d => `Đã có số liệu ngày ${d}, không ghi bù ngày này được`,
+    backfill: d => `⚠ Ghi bù số ngày ${d} (không phải hôm nay)`,
+    backToday: 'Về hôm nay',
     zoneIdle: 'Theo bảng tổng, các máy ở trang này đều không có quy cách, không sản xuất. Nếu máy đang chạy, hãy báo quản lý cập nhật «quy cách máy».',
     tabNone: 'Không QC',
     runUnit: 'Phút chạy', noRecord: 'Chưa có', lastShort: 'Lần trước',
@@ -274,7 +285,7 @@ const T = {
     resAbn: n => `Số bất thường ${n} máy (đã đánh dấu cần kiểm tra)`,
     resChange: n => `Đổi quy cách hôm nay ${n} máy`,
     draftRestored: n => `💾 Đã khôi phục bản nháp chưa gửi hôm nay (${n} máy)`,
-    sentToday: '📝 Hôm nay đã gửi rồi, đã điền lại số đã gửi; sửa và gửi lại sẽ ghi đè.',
+    sentToday: '📝 Ngày này đã gửi rồi, đã điền lại số đã gửi; sửa và gửi lại sẽ ghi đè.',
     sendingTitle: 'Đang gửi…',
     sendCount: (d, t, b, bt) => `Đã ghi ${d} / ${t} dòng (đợt ${b} / ${bt})`,
     elapsed: n => `Đã qua ${n} giây`,
@@ -295,8 +306,10 @@ function applyLang() {
   document.querySelectorAll('[data-i18n]').forEach(el => { el.textContent = t(el.dataset.i18n); });
   document.querySelectorAll('[data-i18n-html]').forEach(el => { el.innerHTML = t(el.dataset.i18nHtml); });
   document.querySelectorAll('[data-i18n-ph]').forEach(el => { el.placeholder = t(el.dataset.i18nPh); });
+  document.querySelectorAll('[data-locked]').forEach(el => { el.textContent = t('lockedWhy', el.dataset.locked); });
   if (DATA) {
     $('today').textContent = DATA.today + t('weekday', new Date(DATA.today.replace(/\//g, '-') + 'T00:00:00').getDay());
+    $('backfill-text').textContent = t('backfill', DATA.today.slice(5));
     if (note) $('draft-note').textContent = t(note.key, ...(note.args || []));
     update();
   }
@@ -312,18 +325,20 @@ function loadDraft(today) {
   try {
     const d = JSON.parse(localStorage.getItem(DRAFT_KEY) || 'null');
     if (d && d.date === today) return d;
-    localStorage.removeItem(DRAFT_KEY);
+    // 補登別天時不清掉今天的草稿
+    if (!(DATA && DATA.backfill)) localStorage.removeItem(DRAFT_KEY);
   } catch (e) {}
   return null;
 }
 function saveDraft() {
+  if (DATA.backfill) return;   // 補登不存草稿，避免蓋掉今天的
   localStorage.setItem(DRAFT_KEY, JSON.stringify({ date: DATA.today, reader: $('reader').value, inputs }));
 }
 
 // ── 載入 ──
 async function load() {
   if (DEMO) { $('demo-flag').style.display = ''; return JSON.parse(JSON.stringify(window.EAR_DEMO)); }
-  const res = await fetch(GAS_URL, { credentials: 'omit', redirect: 'follow' });
+  const res = await fetch(GAS_URL + (PICK_DATE ? '?date=' + encodeURIComponent(PICK_DATE) : ''), { credentials: 'omit', redirect: 'follow' });
   const data = await res.json();
   if (data.status !== 'ok') throw new Error(data.message || 'load failed');
   return data;
@@ -348,12 +363,13 @@ function render() {
     z.className = 'zone-content' + (zi === 0 ? ' active' : '');
     if (!ms.length) z.innerHTML = '<div class="zone-note" data-i18n="zoneIdle"></div>';
     const byId = Object.fromEntries(ms.map(m => [m.id, m]));
+    const lockedById = Object.fromEntries((DATA.locked || []).map(l => [l.id, l.later]));
     [[a, a + 6], [a + 7, b]].forEach(([ra, rb]) => {
       const lbl = document.createElement('div');
       lbl.className = 'row-label';
       lbl.textContent = `#${ra}–${rb}`;
       z.appendChild(lbl);
-      for (let id = ra; id <= rb; id++) z.appendChild(byId[id] ? card(byId[id]) : idleCard(id));
+      for (let id = ra; id <= rb; id++) z.appendChild(byId[id] ? card(byId[id]) : idleCard(id, lockedById[id]));
     });
     zones.appendChild(z);
   });
@@ -364,10 +380,15 @@ function render() {
 }
 
 // 總表（機台規格）沒有規格的機台：顯示但不能輸入
-function idleCard(id) {
+function idleCard(id, lockedLater) {
   const c = document.createElement('div');
   c.className = 'idle-card';
   c.innerHTML = `<span class="machine-num">${id}</span><span class="why" data-i18n="idleWhy"></span>`;
+  if (lockedLater) {   // 補登：之後已有紀錄
+    const why = c.querySelector('.why');
+    why.removeAttribute('data-i18n');
+    why.dataset.locked = lockedLater.slice(5);
+  }
   return c;
 }
 
@@ -545,7 +566,7 @@ $('ok').onclick = async () => {
       showProgress(i + 1);
     }
     localStorage.setItem(READER_KEY, reader);
-    localStorage.removeItem(DRAFT_KEY);
+    if (!DATA.backfill) localStorage.removeItem(DRAFT_KEY);
     $('sending').classList.remove('show');
     showResult(reader);
   } catch (err) {
@@ -587,6 +608,17 @@ applyLang();
     $('loading').innerHTML = `${t('loadFail')}${err.message}<br><br><button class="submit-btn" onclick="location.reload()">${t('reload')}</button>`;
     return;
   }
+  const pick = $('date-pick');
+  pick.max = (DATA.realToday || DATA.today).replace(/\//g, '-');
+  pick.value = DATA.today.replace(/\//g, '-');
+  pick.onchange = () => {
+    if (!pick.value) return;
+    const q = new URLSearchParams(location.search);
+    if (pick.value === pick.max) q.delete('date'); else q.set('date', pick.value);
+    location.search = q.toString();
+  };
+  $('back-today').onclick = () => { const q = new URLSearchParams(location.search); q.delete('date'); location.search = q.toString(); };
+  if (DATA.backfill) $('backfill-bar').style.display = '';
   const draft = loadDraft(DATA.today);
   DATA.machines.forEach(m => { if (m.todayValue !== null && m.todayValue !== undefined) inputs[m.id] = String(m.todayValue); });
   if (draft) Object.assign(inputs, draft.inputs);

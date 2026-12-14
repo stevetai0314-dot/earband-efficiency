@@ -69,6 +69,44 @@ function pickLast(row, today) {
   return { last: has(row[1]) ? { count: Number(row[1]), date: String(row[2]) } : null, todayValue: null };
 }
 
+// 補登用：從每日紀錄算出指定日期的上次計數
+// rows: [[日期字串, 機台號, 本次計數]]（試算表順序）
+// 回傳 { 機台號: { last: {count,date}|null, todayValue, later: 指定日之後最晚一筆的日期|null } }
+function historyFor(rows, date) {
+  const out = {};
+  rows.forEach(r => {
+    const id = Number(r[1]), d = String(r[0]);
+    if (!id || !d || r[2] === '' || r[2] === null || r[2] === undefined) return;
+    const o = out[id] || (out[id] = { last: null, todayValue: null, later: null });
+    const count = Number(r[2]);
+    if (d < date) {
+      if (!o.last || d >= o.last.date) o.last = { count, date: d };
+    } else if (d === date) {
+      o.todayValue = count;
+    } else if (!o.later || d > o.later) {
+      o.later = d;
+    }
+  });
+  return out;
+}
+
+// 日期參數：yyyy/MM/dd 且不晚於今天，否則用今天
+function pickDate(param, today) {
+  const d = String(param || '').trim();
+  return /^\d{4}\/\d{2}\/\d{2}$/.test(d) && d <= today ? d : today;
+}
+
+// 最新計數一列（日期已轉字串）收到 date 的計數後應變成什麼；補登較舊日期不動目前計數，只可能更新前次
+// row: [機台號, 計數, 日期, 規格, 前次計數, 前次日期]
+function mergeLatest(row, id, count, date, spec) {
+  if (!row) return [id, count, date, spec, '', ''];
+  const cur = String(row[2]), prev = String(row[5] || '');
+  if (date === cur) return [id, count, date, spec, row[4], row[5]];
+  if (date > cur) return [id, count, date, spec, row[1], row[2]];
+  if (!prev || date >= prev) return [row[0], row[1], row[2], row[3], count, date];
+  return row.slice();
+}
+
 function recordKey(date, machine, spec) {
   return date + '|' + Number(machine) + '|' + spec;
 }
@@ -95,10 +133,16 @@ function readRows(sheet, cols) {
   return sheet.getRange(2, 1, sheet.getLastRow() - 1, cols).getValues();
 }
 
-function doGet() {
+function readHistory(ss) {
+  return readRows(ss.getSheetByName(TAB.DAILY), 7).map(r => [toDateStr(r[1]), r[3], r[6]]);
+}
+
+function doGet(e) {
   try {
     const ss = SpreadsheetApp.getActiveSpreadsheet();
-    const today = todayStr();
+    const realToday = todayStr();
+    const today = pickDate(e && e.parameter && e.parameter.date, realToday);
+    const backfill = today !== realToday;
     const warnings = [];
 
     const specs = {};
@@ -111,18 +155,26 @@ function doGet() {
     const resolved = resolveSpecs(specRows, today);
 
     const latest = {};
-    readRows(ss.getSheetByName(TAB.LATEST), 6).forEach(r => {
-      latest[Number(r[0])] = [r[0], r[1], toDateStr(r[2]), r[3], r[4], toDateStr(r[5])];
-    });
+    const hist = backfill ? historyFor(readHistory(ss), today) : null;
+    if (!backfill) {
+      readRows(ss.getSheetByName(TAB.LATEST), 6).forEach(r => {
+        latest[Number(r[0])] = [r[0], r[1], toDateStr(r[2]), r[3], r[4], toDateStr(r[5])];
+      });
+    }
+    const locked = [];
 
     const readers = readRows(ss.getSheetByName(TAB.READER), 1)
       .map(r => String(r[0]).trim()).filter(Boolean);
 
-    const machines = Object.keys(resolved).map(Number).sort((a, b) => a - b).map(id => {
+    const machines = Object.keys(resolved).map(Number).sort((a, b) => a - b).filter(id => {
+      // 補登：之後已有紀錄的機台不能補（會讓後面那筆的上次計數對不上）
+      if (hist && hist[id] && hist[id].later) { locked.push({ id, later: hist[id].later }); return false; }
+      return true;
+    }).map(id => {
       const { spec, change } = resolved[id];
       const cyc = s => (specs[s] ? specs[s].cycle : null);
       if (!cyc(spec)) warnings.push(`${id} 號的規格 ${spec} 不在「${TAB.SPEC}」或缺少落帶分鐘`);
-      const p = pickLast(latest[id], today);
+      const p = hist ? (hist[id] || { last: null, todayValue: null }) : pickLast(latest[id], today);
       return {
         id, spec, cycle: cyc(spec),
         change: change ? { from: change.from, to: change.to, oldCycle: cyc(change.from), newCycle: cyc(change.to) } : null,
@@ -130,7 +182,7 @@ function doGet() {
       };
     });
 
-    return jsonOut({ status: 'ok', today, readers, specs, machines, warnings });
+    return jsonOut({ status: 'ok', today, realToday, backfill, readers, specs, machines, locked, warnings });
   } catch (err) {
     return jsonOut({ status: 'error', message: String(err) });
   }
@@ -149,9 +201,18 @@ function doPost(e) {
     if (!daily) return jsonOut({ status: 'error', message: '尚未初始化，請在試算表執行「耳帶系統 → 初始化分頁」' });
 
     const date = String(body.date);
+    const realToday = todayStr();
+    if (pickDate(date, realToday) !== date) return jsonOut({ status: 'error', message: '日期不正確：' + date });
     const dateVal = Utilities.parseDate(date, TZ, 'yyyy/MM/dd');
     const reader = String(body.reader).trim();
     const now = new Date();
+
+    // 補登：之後已有紀錄的機台拒收
+    if (date !== realToday) {
+      const hist = historyFor(readHistory(ss), date);
+      const bad = body.records.filter(r => hist[Number(r.machine)] && hist[Number(r.machine)].later).map(r => r.machine);
+      if (bad.length) return jsonOut({ status: 'error', message: '這些機台在 ' + date + ' 之後已有紀錄，不能補登：' + bad.join('、') });
+    }
 
     // 找今天已存在的列（重複送出時覆蓋系統欄，保留主管欄）
     const last = daily.getLastRow();
@@ -211,27 +272,21 @@ function rowFormulas(r) {
 // 每台只留最後一筆（換規格日 = 新規格那筆）
 function updateLatest(ss, date, records) {
   const sheet = ss.getSheetByName(TAB.LATEST);
-  const dateVal = Utilities.parseDate(date, TZ, 'yyyy/MM/dd');
   const rows = readRows(sheet, 6);
   const pos = {};
   rows.forEach((r, i) => { pos[Number(r[0])] = i; });
   const finalRec = {};
   records.forEach(rec => { finalRec[Number(rec.machine)] = rec; });
 
+  // 日期一律先轉字串比較，寫回前再轉成日期
+  const toStrRow = r => [r[0], r[1], toDateStr(r[2]), r[3], r[4], toDateStr(r[5])];
+  const d = s => (s ? Utilities.parseDate(String(s), TZ, 'yyyy/MM/dd') : '');
   Object.keys(finalRec).forEach(id => {
     const rec = finalRec[id];
     const i = pos[id];
-    if (i === undefined) {
-      rows.push([Number(id), rec.count, dateVal, rec.spec, '', '']);
-      pos[id] = rows.length - 1;
-    } else {
-      const r = rows[i];
-      if (toDateStr(r[2]) === date) {           // 今天重送：前次不變
-        rows[i] = [Number(id), rec.count, dateVal, rec.spec, r[4], r[5]];
-      } else {
-        rows[i] = [Number(id), rec.count, dateVal, rec.spec, r[1], r[2]];
-      }
-    }
+    const merged = mergeLatest(i === undefined ? null : toStrRow(rows[i]), Number(id), rec.count, date, rec.spec);
+    const out = [merged[0], merged[1], d(merged[2]), merged[3], merged[4], d(merged[5])];
+    if (i === undefined) { rows.push(out); pos[id] = rows.length - 1; } else rows[i] = out;
   });
   rows.sort((a, b) => Number(a[0]) - Number(b[0]));
   if (rows.length) sheet.getRange(2, 1, rows.length, 6).setValues(rows);

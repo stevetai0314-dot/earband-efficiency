@@ -96,3 +96,44 @@ test('effectiveLast：一般機台 / 換規格 → 原樣', () => {
   assert.equal(effectiveLast(last, { spec: 'EK39', change: { from: 'EK39-01', to: 'EK39' }, since: '2026/12/11', reopened: false }), last);
   assert.equal(effectiveLast(null, { spec: 'EK39', change: null, since: '2026/12/04', reopened: false }), null);
 });
+
+// ── 補登日期 ──
+const { historyFor, pickDate, mergeLatest } = ctx;
+
+test('pickDate：格式對且不晚於今天才採用，否則今天', () => {
+  assert.equal(pickDate('2026/12/12', '2026/12/14'), '2026/12/12');
+  assert.equal(pickDate('2026/12/15', '2026/12/14'), '2026/12/14');
+  assert.equal(pickDate('2026-12-12', '2026/12/14'), '2026/12/14');
+  assert.equal(pickDate(undefined, '2026/12/14'), '2026/12/14');
+});
+
+test('historyFor：上次＝指定日前最晚一筆；同日取最後一列；之後有紀錄標 later', () => {
+  const rows = [
+    ['2026/12/10', 57, 237],
+    ['2026/12/11', 57, 2311],
+    ['2026/12/10', 58, 226],
+    ['2026/12/11', 58, 0],      // 換規格：舊規格列
+    ['2026/12/11', 58, 2312],   // 新規格列（後寫）
+    ['2026/12/13', 59, 100],
+    ['2026/12/11', 60, ''],     // 空計數略過
+  ];
+  const h = plain(historyFor(rows, '2026/12/12'));
+  assert.deepEqual(h[57], { last: { count: 2311, date: '2026/12/11' }, todayValue: null, later: null });
+  assert.deepEqual(h[58], { last: { count: 2312, date: '2026/12/11' }, todayValue: null, later: null });
+  assert.deepEqual(h[59], { last: null, todayValue: null, later: '2026/12/13' });
+  assert.equal(h[60], undefined);
+  const h11 = plain(historyFor(rows, '2026/12/11'));
+  assert.deepEqual(h11[57], { last: { count: 237, date: '2026/12/10' }, todayValue: 2311, later: null });
+});
+
+test('mergeLatest：新日期往前推、同日覆蓋、補登較舊日期只動前次', () => {
+  const row = [57, 2311, '2026/12/11', 'EK39-01', 237, '2026/12/10'];
+  assert.deepEqual(plain(mergeLatest(row, 57, 900, '2026/12/12', 'EK39-01')), [57, 900, '2026/12/12', 'EK39-01', 2311, '2026/12/11']);
+  assert.deepEqual(plain(mergeLatest(row, 57, 2300, '2026/12/11', 'EK39-01')), [57, 2300, '2026/12/11', 'EK39-01', 237, '2026/12/10']);
+  // 目前 12/13、前次 12/11，補登 12/12 → 前次改成 12/12
+  const row2 = [57, 500, '2026/12/13', 'EK39-01', 2311, '2026/12/11'];
+  assert.deepEqual(plain(mergeLatest(row2, 57, 900, '2026/12/12', 'EK39-01')), [57, 500, '2026/12/13', 'EK39-01', 900, '2026/12/12']);
+  // 比前次還舊 → 不動
+  assert.deepEqual(plain(mergeLatest(row2, 57, 1, '2026/12/05', 'EK39-01')), row2);
+  assert.deepEqual(plain(mergeLatest(null, 57, 1, '2026/12/05', 'EK39-01')), [57, 1, '2026/12/05', 'EK39-01', '', '']);
+});
