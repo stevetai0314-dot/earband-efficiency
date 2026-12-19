@@ -39,6 +39,13 @@
   .notice { margin: 10px 12px 2px; padding: 10px 12px; background: #fff8e1; border: 1.5px solid #ffe082; border-radius: 8px; font-size: 12px; color: #5d4037; line-height: 1.5; }
   .notice.ok { background: #e8f5e9; border-color: #a5d6a7; color: #1b5e20; }
   .notice.bad { background: #ffebee; border-color: #ef9a9a; color: #b71c1c; }
+  /* 其他天沒送出的草稿、最近幾天沒有紀錄 */
+  .pending { margin: 10px 12px 2px; padding: 12px; background: #c62828; color: #fff; border-radius: 8px; font-size: 14px; font-weight: 700; line-height: 1.5; }
+  .pending .p-row { display: flex; align-items: center; gap: 8px; margin-top: 8px; }
+  .pending .p-row span { flex: 1; }
+  .pending button { border: none; border-radius: 8px; padding: 9px 12px; font-size: 14px; font-weight: 800; cursor: pointer; background: #fff; color: #b71c1c; }
+  .pending button.drop-draft { background: transparent; color: #fff; border: 1.5px solid rgba(255,255,255,.6); font-size: 12px; }
+  #gap-note button { border: 1.5px solid #ffb300; background: #fff; color: #5d4037; border-radius: 14px; padding: 5px 10px; margin: 6px 6px 0 0; font-size: 13px; font-weight: 700; cursor: pointer; }
   .row-label { font-size: 12px; color: #607d8b; font-weight: 700; margin: 14px 2px 6px; }
   .zone-content { display: none; padding: 4px 12px 120px; }
   .zone-content.active { display: block; }
@@ -81,6 +88,13 @@
 
   .bottom-bar { position: fixed; bottom: 0; left: 50%; transform: translateX(-50%); width: 100%; max-width: 420px; background: #fff; padding: 12px 14px; box-shadow: 0 -2px 8px rgba(0,0,0,.12); display: flex; gap: 10px; align-items: center; }
   .bottom-bar .sum { flex: 1; font-size: 12px; color: #555; line-height: 1.4; }
+  .bottom-bar .state { display: block; font-size: 15px; font-weight: 800; }
+  .bottom-bar .state:empty { display: none; }
+  .bottom-bar.unsent { background: #c62828; }
+  .bottom-bar.unsent .sum { color: #fff; }
+  .bottom-bar.unsent .submit-btn { background: #fff; color: #b71c1c; }
+  .bottom-bar.sent .state { color: #2e7d32; }
+  .progress-text.unsent { color: #c62828; font-weight: 800; }
   body.typing .bottom-bar { display: none; }
   .submit-btn { padding: 12px 22px; background: #004d40; color: #fff; border: none; border-radius: 8px; font-size: 15px; font-weight: 800; cursor: pointer; }
   .submit-btn:disabled { background: #90a4ae; }
@@ -133,13 +147,16 @@
   </div>
 
   <div class="notice" id="help"><div class="notice-toggle" id="help-toggle" data-i18n="helpToggle"></div><div class="notice-body" data-i18n-html="help"></div></div>
+  <div class="pending" id="pending" style="display:none"></div>
+  <div class="notice" id="gap-note" style="display:none"></div>
+  <div class="notice bad" id="locked-note" style="display:none"></div>
   <div class="notice ok" id="draft-note" style="display:none"></div>
   <div class="notice bad" id="warn-note" style="display:none"></div>
   <div id="loading" data-i18n="loading"></div>
   <div id="zones"></div>
 
-  <div class="bottom-bar">
-    <div class="sum" id="sum"></div>
+  <div class="bottom-bar" id="bottom-bar">
+    <div class="sum"><span class="state" id="state"></span><span id="sum"></span></div>
     <button class="submit-btn" id="submit" disabled data-i18n="submit"></button>
   </div>
 
@@ -176,13 +193,14 @@
 </div>
 
 <script src="calc.js"></script>
+<script src="draft.js"></script>
 <script src="demo.js"></script>
 <script>
 // ── 部署後把 Apps Script 網路應用程式網址貼在這裡 ──
 const GAS_URL = 'https://script.google.com/macros/s/AKfycbwtdhYZcFFWrNdxPGdzWHGhNxVK9fc-PtTPPfRXmJmVSKvIIcIwQGqH4ZieRW3lhHwi/exec';
 
 const DEMO = !GAS_URL || new URLSearchParams(location.search).has('demo');
-const DRAFT_KEY = 'earband-draft';
+const DRAFTS = EarDraft.createStore(localStorage, DEMO ? '-demo' : '');   // 未送出的草稿，依日期存
 const PICK_DATE = (new URLSearchParams(location.search).get('date') || '').replace(/-/g, '/');   // 補登日期 yyyy/MM/dd
 const READER_KEY = 'earband-reader';
 const LANG_KEY = 'earband-lang';
@@ -235,7 +253,15 @@ const T = {
     resMissing: n => `未填 ${n} 台`, resAll: '全部填完 👍',
     resAbn: n => `數字異常 ${n} 台（已標待確認）`,
     resChange: n => `今日換規格 ${n} 台`,
-    draftRestored: n => `💾 已還原今天未送出的草稿（${n} 台）`,
+    draftRestored: n => `💾 已還原這天未送出的草稿（${n} 台），核對後請按「確認送出」`,
+    unsent: n => `⚠ 尚未送出（${n} 台）`, sentState: '✅ 已送出', unsentShort: '未送出',
+    pendingHead: '⚠ 之前打的數字還沒送出！請從最早的日期開始送：',
+    pendingRow: (d, n) => `${d}　${n} 台`, pendingOpen: '去送出', pendingDrop: '不要了',
+    pendingDropAsk: (d, n) => `確定刪除 ${d} 沒送出的 ${n} 台數字？刪除後救不回來。`,
+    pendingWarn: d => `⚠ ${d} 還有數字沒送出。如果先送這一天，前面那天就不能補了，請先返回去送 ${d}。`,
+    gapHead: '📅 這幾天沒有任何紀錄（沒開機可以不用管）：',
+    gapLocked: d => `${d}：後面已有紀錄，多數機台不能補，有抄的話請把數字交給主管`,
+    lockedDraft: s => `⚠ 這些機台後面已有紀錄，不能補送，請把數字交給主管：${s}`,
     sentToday: '📝 這天已送出過，已帶入送出的數字；修改後再送出會覆蓋。',
     sendingTitle: '送出中…',
     sendCount: (d, t, b, bt) => `已寫入 ${d} / ${t} 筆（第 ${b} / ${bt} 批）`,
@@ -284,7 +310,15 @@ const T = {
     resMissing: n => `Chưa ghi ${n} máy`, resAll: 'Đã ghi đủ 👍',
     resAbn: n => `Số bất thường ${n} máy (đã đánh dấu cần kiểm tra)`,
     resChange: n => `Đổi quy cách hôm nay ${n} máy`,
-    draftRestored: n => `💾 Đã khôi phục bản nháp chưa gửi hôm nay (${n} máy)`,
+    draftRestored: n => `💾 Đã khôi phục bản nháp chưa gửi của ngày này (${n} máy), kiểm tra xong hãy bấm «Xác nhận gửi»`,
+    unsent: n => `⚠ Chưa gửi (${n} máy)`, sentState: '✅ Đã gửi', unsentShort: 'chưa gửi',
+    pendingHead: '⚠ Số đã nhập trước đó chưa gửi! Hãy gửi từ ngày sớm nhất:',
+    pendingRow: (d, n) => `${d}　${n} máy`, pendingOpen: 'Đi gửi', pendingDrop: 'Bỏ',
+    pendingDropAsk: (d, n) => `Xóa số của ${n} máy chưa gửi ngày ${d}? Xóa rồi không khôi phục được.`,
+    pendingWarn: d => `⚠ Ngày ${d} còn số chưa gửi. Nếu gửi ngày này trước thì không ghi bù ngày đó được nữa, hãy quay lại gửi ngày ${d} trước.`,
+    gapHead: '📅 Những ngày này không có số liệu (máy nghỉ thì bỏ qua):',
+    gapLocked: d => `${d}: phía sau đã có số liệu, phần lớn máy không ghi bù được; nếu có ghi số hãy đưa cho quản lý`,
+    lockedDraft: s => `⚠ Các máy này phía sau đã có số liệu, không gửi bù được, hãy đưa số cho quản lý: ${s}`,
     sentToday: '📝 Ngày này đã gửi rồi, đã điền lại số đã gửi; sửa và gửi lại sẽ ghi đè.',
     sendingTitle: 'Đang gửi…',
     sendCount: (d, t, b, bt) => `Đã ghi ${d} / ${t} dòng (đợt ${b} / ${bt})`,
@@ -311,6 +345,7 @@ function applyLang() {
     $('today').textContent = DATA.today + t('weekday', new Date(DATA.today.replace(/\//g, '-') + 'T00:00:00').getDay());
     $('backfill-text').textContent = t('backfill', DATA.today.slice(5));
     if (note) $('draft-note').textContent = t(note.key, ...(note.args || []));
+    renderReminders();
     update();
   }
 }
@@ -321,18 +356,71 @@ $('lang-btn').onclick = () => {
 };
 
 // ── 草稿 ──
-function loadDraft(today) {
-  try {
-    const d = JSON.parse(localStorage.getItem(DRAFT_KEY) || 'null');
-    if (d && d.date === today) return d;
-    // 補登別天時不清掉今天的草稿
-    if (!(DATA && DATA.backfill)) localStorage.removeItem(DRAFT_KEY);
-  } catch (e) {}
-  return null;
-}
+const unsent = () => EarDraft.unsentIds(DATA.machines, inputs);
+const lockedLeft = () => EarDraft.unsentIds(DATA.locked || [], inputs);   // 草稿有數字，但之後已有紀錄、不能補的機台
+
 function saveDraft() {
-  if (DATA.backfill) return;   // 補登不存草稿，避免蓋掉今天的
-  localStorage.setItem(DRAFT_KEY, JSON.stringify({ date: DATA.today, reader: $('reader').value, inputs }));
+  const n = unsent().length + lockedLeft().length;
+  if (n) DRAFTS.save(DATA.today, { reader: $('reader').value, inputs, n });
+  else DRAFTS.remove(DATA.today);
+}
+
+const dayText = d => d.slice(5) + t('weekday', new Date(d.replace(/\//g, '-') + 'T00:00:00').getDay());
+
+function openDate(date) {
+  const q = new URLSearchParams(location.search);
+  if (date === (DATA.realToday || DATA.today)) q.delete('date'); else q.set('date', date.replace(/\//g, '-'));
+  location.search = q.toString();
+}
+
+// 上方提醒：其他天沒送出的草稿、最近幾天沒有紀錄、不能補的數字
+function renderReminders() {
+  const box = $('pending'), list = DRAFTS.pending(DATA.today);
+  box.style.display = list.length ? '' : 'none';
+  box.textContent = list.length ? t('pendingHead') : '';
+  const btn = (text, fn, cls) => {
+    const b = document.createElement('button');
+    b.textContent = text; b.onclick = fn; if (cls) b.className = cls;
+    return b;
+  };
+  list.forEach(p => {
+    const row = document.createElement('div'), label = document.createElement('span');
+    row.className = 'p-row';
+    label.textContent = t('pendingRow', dayText(p.date), p.n);
+    row.append(label, btn(t('pendingOpen'), () => openDate(p.date)), btn(t('pendingDrop'), () => {
+      if (confirm(t('pendingDropAsk', dayText(p.date), p.n))) { DRAFTS.remove(p.date); renderReminders(); }
+    }, 'drop-draft'));
+    box.appendChild(row);
+  });
+
+  const g = DATA.gaps || { days: [] }, gap = $('gap-note');   // 後端舊版沒有 gaps → 不顯示
+  const days = DATA.backfill ? [] : g.days.filter(d => !list.some(p => p.date === d));
+  gap.style.display = days.length ? '' : 'none';
+  gap.textContent = days.length ? t('gapHead') : '';
+  if (days.length) gap.appendChild(document.createElement('br'));
+  days.filter(d => d > g.lastRecord).forEach(d => gap.appendChild(btn(dayText(d), () => openDate(d))));
+  const old = days.filter(d => d < g.lastRecord);
+  if (old.length) {
+    const line = document.createElement('div');
+    line.style.marginTop = '6px';
+    line.textContent = t('gapLocked', old.map(dayText).join(t('sep')));
+    gap.appendChild(line);
+  }
+
+  const left = lockedLeft();
+  $('locked-note').style.display = left.length ? '' : 'none';
+  $('locked-note').textContent = left.length ? t('lockedDraft', left.map(id => `${id}=${inputs[id]}`).join(t('sep'))) : '';
+}
+
+// 下方橫條：未送出紅色、已送出綠色
+function updateState() {
+  const n = unsent().length;
+  const sent = !n && DATA.machines.some(m => m.todayValue !== null && m.todayValue !== undefined);
+  $('bottom-bar').classList.toggle('unsent', n > 0);
+  $('bottom-bar').classList.toggle('sent', sent);
+  $('state').textContent = n ? t('unsent', n) : sent ? t('sentState') : '';
+  $('ptext').classList.toggle('unsent', n > 0);
+  if (n) $('ptext').textContent += '・' + t('unsentShort');
 }
 
 // ── 載入 ──
@@ -474,6 +562,7 @@ function update() {
   $('pfill').style.width = (total ? done / total * 100 : 0) + '%';
   $('ptext').textContent = t('progress', done, total);
   $('sum').innerHTML = t('sum', done, total - done, abnormal);
+  updateState();
 }
 
 // ── 送出 ──
@@ -494,7 +583,9 @@ $('submit').onclick = () => {
     `<div class="stat"><b style="color:#2e7d32">${s.done}</b><span>${t('stDone')}</span></div>
      <div class="stat"><b style="color:#f57c00">${s.missing.length}</b><span>${t('stMissing')}</span></div>
      <div class="stat"><b style="color:#c62828">${s.abnormal.length}</b><span>${t('stAbn')}</span></div>`;
+  const earlier = DRAFTS.pending(DATA.today).filter(p => p.date < DATA.today)[0];
   $('confirm-detail').innerHTML =
+    (earlier ? `<div class="sec" style="color:#fff;background:#c62828;border-radius:6px;padding:8px;font-weight:700">${t('pendingWarn', dayText(earlier.date))}</div>` : '') +
     `<div class="sec">${t('readerIs')}<b style="display:inline">${reader}</b></div>` +
     (s.missing.length ? `<div class="sec" style="color:#e65100"><b>${t('missingHead')}</b>${listText(s.missing)}</div>` : '') +
     (s.abnormal.length ? `<div class="sec" style="color:#c62828"><b>${t('abnHead')}</b>${listText(s.abnormal.map(a => t('runItem', a.id, a.run)))}</div>` : '');
@@ -568,7 +659,10 @@ $('ok').onclick = async () => {
       showProgress(i + 1);
     }
     localStorage.setItem(READER_KEY, reader);
-    if (!DATA.backfill) localStorage.removeItem(DRAFT_KEY);
+    // 已寫入的視為已送出；不能補的機台數字留著，不跟著清掉
+    DATA.machines.forEach(m => { if (String(inputs[m.id] || '').trim() !== '') m.todayValue = Number(inputs[m.id]); });
+    saveDraft();
+    update();
     $('sending').classList.remove('show');
     showResult(reader);
   } catch (err) {
@@ -594,6 +688,18 @@ function showResult(reader) {
   $('result').classList.add('show');
 }
 $('result-close').onclick = () => location.reload();
+
+// 手機按「返回」收起鍵盤時輸入框仍有焦點，底部送出列要跟著回來
+if (window.visualViewport) {
+  const vv = window.visualViewport;
+  let full = vv.height, width = vv.width;
+  vv.addEventListener('resize', () => {
+    if (Math.abs(vv.width - width) > 1) { width = vv.width; full = vv.height; }   // 轉向重算
+    full = Math.max(full, vv.height);
+    const el = document.activeElement;
+    if (el && el.matches('.field input')) document.body.classList.toggle('typing', vv.height < full * 0.8);
+  });
+}
 
 // 可收起的說明：看過一次後預設收起
 const help = $('help');
@@ -621,12 +727,13 @@ applyLang();
   };
   $('back-today').onclick = () => { const q = new URLSearchParams(location.search); q.delete('date'); location.search = q.toString(); };
   if (DATA.backfill) $('backfill-bar').style.display = '';
-  const draft = loadDraft(DATA.today);
+  const draft = DRAFTS.load(DATA.today);
   DATA.machines.forEach(m => { if (m.todayValue !== null && m.todayValue !== undefined) inputs[m.id] = String(m.todayValue); });
   if (draft) Object.assign(inputs, draft.inputs);
   $('reader').value = (draft && draft.reader) || localStorage.getItem(READER_KEY) || '';
   render();
-  const draftCount = draft ? Object.values(draft.inputs).filter(v => v !== '' && v !== undefined).length : 0;
+  if (draft) saveDraft();   // 和已送出的數字相同 → 清掉草稿
+  const draftCount = draft ? unsent().length : 0;
   if (draftCount) note = { key: 'draftRestored', args: [draftCount] };
   else if (DATA.machines.some(m => m.todayValue !== null && m.todayValue !== undefined)) note = { key: 'sentToday' };
   if (note) $('draft-note').style.display = '';

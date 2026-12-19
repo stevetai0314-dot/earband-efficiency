@@ -137,3 +137,15 @@ test('mergeLatest：新日期往前推、同日覆蓋、補登較舊日期只動
   assert.deepEqual(plain(mergeLatest(row2, 57, 1, '2026/12/05', 'EK39-01')), row2);
   assert.deepEqual(plain(mergeLatest(null, 57, 1, '2026/12/05', 'EK39-01')), [57, 1, '2026/12/05', 'EK39-01', '', '']);
 });
+
+test('recentGaps：列出最近 7 天沒有紀錄的日期，不含今天', () => {
+  const dates = ['2026/12/10', '2026/12/11', '2026/12/12', '2026/12/15'];
+  assert.deepEqual(plain(ctx.recentGaps(dates, '2026/12/19', 7)),
+    { days: ['2026/12/13', '2026/12/14', '2026/12/16', '2026/12/17', '2026/12/18'], lastRecord: '2026/12/15' });
+});
+
+test('recentGaps：跨年、還沒有任何紀錄、開始使用前的日期不列', () => {
+  assert.deepEqual(plain(ctx.recentGaps(['2026/12/30'], '2027/01/02', 7)).days, ['2026/12/31', '2027/01/01']);
+  assert.deepEqual(plain(ctx.recentGaps([], '2026/12/19', 7)), { days: [], lastRecord: '' });
+  assert.deepEqual(plain(ctx.recentGaps(['2026/12/19'], '2026/12/19', 7)).days, []);
+});

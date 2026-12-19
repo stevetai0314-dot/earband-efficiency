@@ -17,6 +17,7 @@ const DAILY_HEADER = ['時間戳記', '日期', '抄表人', '機台號', '規�
   '斷OP(次)', '斷DTY(次)', '斷針(次)', '換OP(眼)', '換DTY(眼)', '廢品kg', '備註'];
 const SYS_COLS = 10;          // A–J 系統寫入
 const RECENT_ROWS = 800;      // 重複送出時只往回找這麼多列
+const GAP_DAYS = 7;           // 網頁提醒最近幾天沒有紀錄
 
 // ═════════════ 純函式（tests/gas.test.js 測試） ═════════════
 
@@ -96,6 +97,22 @@ function pickDate(param, today) {
   return /^\d{4}\/\d{2}\/\d{2}$/.test(d) && d <= today ? d : today;
 }
 
+// 最近 n 天（不含今天）完全沒有紀錄的日期；第一筆紀錄之前的日期不列
+// dates: 有紀錄的日期字串。回傳 { days: [日期], lastRecord: 最後有紀錄的日期 }
+function recentGaps(dates, today, n) {
+  const has = {};
+  dates.forEach(d => { if (d) has[d] = true; });
+  const all = Object.keys(has).sort();
+  if (!all.length) return { days: [], lastRecord: '' };
+  const p = today.split('/').map(Number);
+  const days = [];
+  for (let k = n; k >= 1; k--) {
+    const d = new Date(Date.UTC(p[0], p[1] - 1, p[2] - k)).toISOString().slice(0, 10).replace(/-/g, '/');
+    if (d > all[0] && !has[d]) days.push(d);
+  }
+  return { days, lastRecord: all[all.length - 1] };
+}
+
 // 最新計數一列（日期已轉字串）收到 date 的計數後應變成什麼；補登較舊日期不動目前計數，只可能更新前次
 // row: [機台號, 計數, 日期, 規格, 前次計數, 前次日期]
 function mergeLatest(row, id, count, date, spec) {
@@ -137,6 +154,18 @@ function readHistory(ss) {
   return readRows(ss.getSheetByName(TAB.DAILY), 7).map(r => [toDateStr(r[1]), r[3], r[6]]);
 }
 
+// 每日紀錄最後 RECENT_ROWS 列裡，有計數的日期（不重複）
+function recentDates(ss) {
+  const sh = ss.getSheetByName(TAB.DAILY);
+  if (!sh || sh.getLastRow() < 2) return [];
+  const last = sh.getLastRow(), start = Math.max(2, last - RECENT_ROWS + 1);
+  const seen = {};
+  sh.getRange(start, 2, last - start + 1, 6).getValues().forEach(r => {
+    if (r[0] !== '' && r[5] !== '') seen[+r[0] || r[0]] = r[0];
+  });
+  return Object.keys(seen).map(k => toDateStr(seen[k]));
+}
+
 function doGet(e) {
   try {
     const ss = SpreadsheetApp.getActiveSpreadsheet();
@@ -168,7 +197,7 @@ function doGet(e) {
 
     const machines = Object.keys(resolved).map(Number).sort((a, b) => a - b).filter(id => {
       // 補登：之後已有紀錄的機台不能補（會讓後面那筆的上次計數對不上）
-      if (hist && hist[id] && hist[id].later) { locked.push({ id, later: hist[id].later }); return false; }
+      if (hist && hist[id] && hist[id].later) { locked.push({ id, later: hist[id].later, todayValue: hist[id].todayValue }); return false; }
       return true;
     }).map(id => {
       const { spec, change } = resolved[id];
@@ -182,7 +211,8 @@ function doGet(e) {
       };
     });
 
-    return jsonOut({ status: 'ok', today, realToday, backfill, readers, specs, machines, locked, warnings });
+    return jsonOut({ status: 'ok', today, realToday, backfill, readers, specs, machines, locked, warnings,
+      gaps: recentGaps(recentDates(ss), realToday, GAP_DAYS) });
   } catch (err) {
     return jsonOut({ status: 'error', message: String(err) });
   }

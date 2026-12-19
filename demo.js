@@ -26,5 +26,6 @@ window.EAR_DEMO = (function () {
       last: id === 142 ? null : { count, date: '2026/12/10' }, todayValue: null,
     };
   });
-  return { status: 'ok', today: '2026/12/11', readers: ['示範員A', '示範員B'], specs, machines, warnings: [] };
+  return { status: 'ok', today: '2026/12/11', readers: ['示範員A', '示範員B'], specs, machines, warnings: [],
+    gaps: { days: ['2026/12/06', '2026/12/09'], lastRecord: '2026/12/08' } };
 })();
